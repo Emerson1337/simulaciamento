@@ -7,7 +7,7 @@ export const SITE = {
   name: "Simulador de Financiamento",
   shortName: "Simulador",
   // Trocar por NEXT_PUBLIC_SITE_URL na Vercel quando houver domínio próprio.
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://simulador-de-financiamento.vercel.app",
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://simulaciamento.vercel.app",
   locale: "pt_BR",
   description:
     "Calculadora gratuita de financiamento de imóvel e de carro. Simule SAC e Price, inclua ITBI, cartório, IPVA, seguro e combustível, teste amortizações extras e veja em quantos anos você quita.",
@@ -24,7 +24,7 @@ export const SITE = {
     "IPVA",
   ],
   author: "Emerson Lucena",
-  github: "https://github.com/Emerson1337/simulador-de-financiamento",
+  github: "https://github.com/Emerson1337/simulaciamento",
 } as const;
 
 export const absoluteUrl = (path = "/"): string =>

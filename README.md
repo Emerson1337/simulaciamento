@@ -52,8 +52,8 @@ Sem back-end, sem banco de dados, sem analytics de terceiros. Todo o cálculo ro
 ## Rodando localmente
 
 ```bash
-git clone https://github.com/Emerson1337/simulador-de-financiamento.git
-cd simulador-de-financiamento
+git clone https://github.com/Emerson1337/simulaciamento.git
+cd simulaciamento
 npm install
 npm run dev
 ```
