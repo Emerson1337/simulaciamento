@@ -1,0 +1,152 @@
+# Simulador de Financiamento
+
+Calculadora gratuita de financiamento **imobiliário** e **de veículo** no Brasil — com os custos que as simulações de banco costumam deixar de fora: ITBI, cartório, seguros obrigatórios, IOF, IPVA, licenciamento, combustível e manutenção.
+
+Feita para responder a pergunta que a parcela sozinha não responde: **quanto isso custa por mês, de verdade, e em quantos anos eu quito.**
+
+![Página inicial](docs/screenshots/home.png)
+
+---
+
+## O que ela faz
+
+- **Dois simuladores em rotas próprias** — `/imovel` e `/carro`, com um switch no topo para alternar.
+- **Taxa proposta a partir do perfil** — idade, renda, tipo de vínculo, faixa de score, relacionamento bancário e entrada entram numa tabela de ajustes transparente: cada fator aparece com o peso em pontos percentuais que aplicou.
+- **SAC e Price** — troca com um clique, comparando parcela inicial, parcela final e total de juros.
+- **Amortização extra** — valor mensal, aporte anual e escolha entre reduzir prazo ou reduzir parcela, com as duas curvas de saldo devedor no mesmo gráfico.
+- **CET aproximado** — calculado por TIR sobre o fluxo real (parcelas, seguros, tarifas e custos do banco), que é o número que permite comparar propostas.
+- **Custo mensal completo** — condomínio e IPTU no imóvel; IPVA, licenciamento, seguro, combustível e manutenção no carro.
+- **Tema claro e escuro**, responsivo, com os dados salvos apenas no navegador do visitante.
+
+### Simulador de imóvel
+
+![Simulador de imóvel](docs/screenshots/imovel.png)
+
+### Simulador de carro
+
+![Simulador de carro](docs/screenshots/carro-dark.png)
+
+### Amortização extra no gráfico
+
+O impacto de adiantar um valor todo mês, com a curva do contrato original ao lado para comparação.
+
+![Gráfico de saldo devedor](docs/screenshots/grafico.png)
+
+---
+
+## Stack
+
+| | |
+|---|---|
+| Framework | Next.js 16 (App Router) |
+| Linguagem | TypeScript, modo estrito |
+| Estilo | CSS com design tokens, sem framework de UI |
+| Gráficos | SVG escrito à mão, sem biblioteca |
+| Dependências de runtime | apenas `react` e `react-dom` |
+| Deploy | Vercel (todas as páginas estáticas) |
+
+Sem back-end, sem banco de dados, sem analytics de terceiros. Todo o cálculo roda no navegador do visitante.
+
+---
+
+## Rodando localmente
+
+```bash
+git clone https://github.com/Emerson1337/simulador-de-financiamento.git
+cd simulador-de-financiamento
+npm install
+npm run dev
+```
+
+Abra <http://localhost:3000>.
+
+```bash
+npm run build      # build de produção
+npm start          # servir o build
+npm run typecheck  # checagem de tipos
+```
+
+---
+
+## Deploy na Vercel
+
+1. Importe o repositório em [vercel.com/new](https://vercel.com/new).
+2. A Vercel detecta o Next.js sozinho — não é preciso configurar build command nem output.
+3. Ao apontar um domínio próprio, defina a variável de ambiente abaixo para que canonical, sitemap e Open Graph usem o endereço certo:
+
+```
+NEXT_PUBLIC_SITE_URL=https://seudominio.com.br
+```
+
+---
+
+## SEO
+
+O projeto foi montado para indexar bem desde o primeiro deploy:
+
+- **Rotas separadas por simulador**, cada uma com `title`, `description`, canonical e Open Graph próprios — duas páginas competindo por conjuntos de busca diferentes.
+- **Dados estruturados** `WebApplication`, `FAQPage` e `BreadcrumbList` em JSON-LD, renderizados no servidor. O bloco de FAQ é o que habilita as perguntas direto no resultado de busca.
+- **`sitemap.xml` e `robots.txt`** gerados em build pelo Metadata API do Next.
+- **Conteúdo editorial real** em cada página, além da calculadora — buscador indexa texto, e uma página só com formulário tem pouco a ranquear. Há ainda páginas de apoio sobre [SAC ou Price](/sac-ou-price), [amortização](/amortizacao) e [custos de compra](/custos-de-compra), com links cruzados.
+- **Todas as páginas estáticas** (prerender em build): o HTML sai pronto da CDN, com LCP baixo.
+- **HTML semântico** com um `<h1>` por página, hierarquia de headings correta, `lang="pt-BR"` e skip link.
+
+### Antes de publicar
+
+- [ ] Definir `NEXT_PUBLIC_SITE_URL` com o domínio final
+- [ ] Cadastrar a propriedade no Google Search Console e enviar o `sitemap.xml`
+- [ ] Gerar imagens Open Graph (`opengraph-image.tsx` em cada rota)
+
+---
+
+## Anúncios
+
+Os espaços já estão reservados com altura mínima fixa (`AdSlot`), de modo que o anúncio ocupe um lugar que já existia e o layout não pule quando ele carregar — CLS é fator de ranqueamento no Core Web Vitals.
+
+Para ativar o AdSense:
+
+1. Adicione o script do AdSense no `<head>` de `src/app/layout.tsx`.
+2. Troque o conteúdo interno de `src/components/AdSlot.tsx` pelo `<ins className="adsbygoogle" />` com o seu client ID e slot.
+
+O AdSense exige conteúdo próprio relevante para aprovar um site — as páginas editoriais já ajudam nesse critério.
+
+---
+
+## Como os cálculos funcionam
+
+A lógica financeira está isolada em `src/lib/`, sem dependência de React, e pode ser reaproveitada ou testada em separado.
+
+- **`finance.ts`** — a amortização roda mês a mês, não por fórmula fechada: corrige o saldo pelo indexador, calcula juros sobre o saldo corrigido, amortiza conforme o sistema escolhido, soma encargos e aplica os aportes extras. Inclui o CET por bisseção e o IOF de crédito.
+- **`rates.ts`** — o motor de sugestão de taxa. Parte das taxas de mercado publicadas e aplica ajustes por score, entrada, tipo de renda, relacionamento, prazo e condição do veículo. Cada ajuste é devolvido com rótulo e justificativa, para a interface poder mostrar o raciocínio em vez de um número mágico.
+- **`costs.ts`** — ITBI e cartório por cidade, IPVA e licenciamento por estado, parâmetros de seguro e combustível.
+
+A matemática é verificada contra as fórmulas fechadas conhecidas: parcela da Price, soma de juros da SAC (`P·i·(n+1)/2`), conservação do principal e CET igual à taxa nominal quando não há custos adicionais.
+
+---
+
+## Valores de referência
+
+Coletados em **agosto de 2026**. Alíquotas e emolumentos mudam com frequência — todos são editáveis na interface.
+
+| Item | Referência |
+|---|---|
+| Financiamento imobiliário | 10,26% a 11,70% a.a. + TR (mínimos anunciados) |
+| Financiamento de veículo | 1,11% a 2,11% a.m.; média do Banco Central ~1,9% a.m. |
+| ITBI | 3% na maioria das capitais (imposto municipal) |
+| Cartório | tabelas de emolumentos dos tribunais estaduais |
+| IPVA | 2% a 4% conforme o estado |
+| IOF | 0,38% + 0,0082% ao dia, teto de 365 dias (Decreto 6.306/2007) |
+| MIP e DFI | obrigatórios no SFH (Lei 4.380/1964) |
+| Amortização com desconto | CDC art. 52 e Resolução CMN 4.320 |
+
+Encontrou um valor desatualizado? Abra uma issue ou um PR.
+
+---
+
+## Aviso
+
+Ferramenta de simulação, **não** oferta de crédito nem consultoria financeira. Os resultados são estimativas a partir dos valores informados. Taxa, prazo e aprovação dependem da análise de crédito de cada instituição.
+
+## Licença
+
+MIT

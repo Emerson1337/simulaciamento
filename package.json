@@ -1,0 +1,25 @@
+{
+  "name": "simulador-de-financiamento",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Calculadora gratuita de financiamento de imóvel e de veículo no Brasil, com impostos, taxas de cartório, SAC e Price, amortizações extras e custo mensal real.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^16.3.3",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "typescript": "~5.9"
+  }
+}
