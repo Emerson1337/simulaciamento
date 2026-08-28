@@ -13,6 +13,7 @@ export const SITE = {
   description:
     "Calculadora gratuita de financiamento de imóvel e de carro. Simule SAC e Price, inclua ITBI, cartório, IPVA, seguro e combustível, teste amortizações extras e veja em quantos anos você quita.",
   keywords: [
+    "simulaciamento",
     "simulador de financiamento",
     "calculadora de financiamento",
     "financiamento imobiliário",
@@ -28,7 +29,8 @@ export const SITE = {
   github: "https://github.com/Emerson1337/simulaciamento",
 } as const;
 
-export const absoluteUrl = (path = "/"): string => new URL(path, SITE.url).toString();
+export const absoluteUrl = (path = "/"): string =>
+  new URL(path, SITE.url).toString();
 
 /** Dados estruturados: ajudam o Google a entender que isto é uma ferramenta. */
 export function webApplicationJsonLd() {

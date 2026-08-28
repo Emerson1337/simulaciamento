@@ -7,17 +7,19 @@ import JsonLd from "@/components/JsonLd";
 import { breadcrumbJsonLd } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Simulador de financiamento imobiliário com ITBI, cartório e amortização",
+  title:
+    "Simulaciamento — Simulador de financiamento imobiliário com ITBI, cartório e amortização",
   description:
     "Simule o financiamento do seu imóvel em SAC ou Price. Inclui ITBI, registro em cartório, avaliação do banco, seguros MIP e DFI, condomínio, IPTU e amortização extra. Gratuito e sem cadastro.",
   alternates: { canonical: "/imovel" },
   openGraph: {
-    title: "Simulador de financiamento imobiliário",
+    title: "Simulaciamento — Simulador de financiamento imobiliário",
     description:
       "Calcule parcela, entrada, ITBI, cartório e o efeito das amortizações extras no seu financiamento imobiliário.",
     url: "/imovel",
   },
   keywords: [
+    "simulaciamento",
     "simulador financiamento imobiliário",
     "calculadora financiamento casa",
     "simular parcela apartamento",
@@ -74,8 +76,9 @@ export default function ImovelPage() {
         <header className="page-head">
           <h1>Simulador de financiamento imobiliário</h1>
           <p className="sub">
-            Preencha seu perfil para o simulador propor uma taxa realista, ajuste o que quiser e veja
-            a parcela, o desembolso na compra e em quantos anos você quita com amortizações extras.
+            Preencha seu perfil para o simulador propor uma taxa realista,
+            ajuste o que quiser e veja a parcela, o desembolso na compra e em
+            quantos anos você quita com amortizações extras.
           </p>
         </header>
 
@@ -88,51 +91,59 @@ export default function ImovelPage() {
 
           <h3>Custos de aquisição, pagos uma vez</h3>
           <p>
-            São os valores que saem do bolso antes da primeira parcela. O <strong>ITBI</strong>{" "}
-            (Imposto de Transmissão de Bens Imóveis) é municipal e fica em 3% do valor da transação
-            na maior parte das capitais — sem ele pago, o cartório não registra a transferência. O{" "}
-            <strong>registro em cartório</strong> segue a tabela de emolumentos do tribunal de
-            justiça de cada estado e varia por faixa de valor; quem financia o primeiro imóvel pelo
-            SFH tem direito a 50% de desconto, conforme o artigo 290 da Lei 6.015. O banco ainda
-            cobra <strong>avaliação do imóvel e análise jurídica</strong>, algo entre R$ 2.000 e R$
-            4.000.
+            São os valores que saem do bolso antes da primeira parcela. O{" "}
+            <strong>ITBI</strong> (Imposto de Transmissão de Bens Imóveis) é
+            municipal e fica em 3% do valor da transação na maior parte das
+            capitais — sem ele pago, o cartório não registra a transferência. O{" "}
+            <strong>registro em cartório</strong> segue a tabela de emolumentos
+            do tribunal de justiça de cada estado e varia por faixa de valor;
+            quem financia o primeiro imóvel pelo SFH tem direito a 50% de
+            desconto, conforme o artigo 290 da Lei 6.015. O banco ainda cobra{" "}
+            <strong>avaliação do imóvel e análise jurídica</strong>, algo entre
+            R$ 2.000 e R$ 4.000.
           </p>
           <p>
-            Um detalhe que economiza dinheiro: em compra financiada, você normalmente{" "}
-            <strong>não precisa de escritura pública</strong>. O contrato de financiamento com
-            alienação fiduciária tem, por lei, força de escritura pública, e vai direto para o
-            registro.
+            Um detalhe que economiza dinheiro: em compra financiada, você
+            normalmente <strong>não precisa de escritura pública</strong>. O
+            contrato de financiamento com alienação fiduciária tem, por lei,
+            força de escritura pública, e vai direto para o registro.
           </p>
 
           <h3>Custos que vêm dentro da parcela</h3>
           <p>
-            Além de juros e amortização, a parcela carrega os seguros obrigatórios{" "}
-            <strong>MIP</strong> (morte e invalidez permanente, calculado sobre o saldo devedor) e{" "}
-            <strong>DFI</strong> (danos físicos ao imóvel, calculado sobre o valor do bem), e
-            geralmente uma tarifa de administração de contrato. A tarifa não é exigida por lei e é
-            negociável; os seguros são obrigatórios, mas você pode escolher a seguradora.
+            Além de juros e amortização, a parcela carrega os seguros
+            obrigatórios <strong>MIP</strong> (morte e invalidez permanente,
+            calculado sobre o saldo devedor) e <strong>DFI</strong> (danos
+            físicos ao imóvel, calculado sobre o valor do bem), e geralmente uma
+            tarifa de administração de contrato. A tarifa não é exigida por lei
+            e é negociável; os seguros são obrigatórios, mas você pode escolher
+            a seguradora.
           </p>
 
           <h3>Custos de morar</h3>
           <p>
-            Condomínio e IPTU não entram no cálculo de comprometimento de renda que o banco faz, mas
-            entram no seu orçamento todo mês — e num apartamento o condomínio costuma representar
-            entre 15% e 25% do valor da parcela. Por isso eles aparecem no simulador.
+            Condomínio e IPTU não entram no cálculo de comprometimento de renda
+            que o banco faz, mas entram no seu orçamento todo mês — e num
+            apartamento o condomínio costuma representar entre 15% e 25% do
+            valor da parcela. Por isso eles aparecem no simulador.
           </p>
 
           <h2>Como o banco decide a sua taxa</h2>
           <p>
-            As taxas anunciadas são pisos que pressupõem relacionamento com o banco. Na prática, a
-            proposta que chega até você depende de cinco fatores: o percentual de entrada (quanto
-            maior, menor o risco), a faixa de score de crédito, o tipo de renda (CLT é mais barato
-            que renda variável), o prazo escolhido e — o que mais tem espaço de negociação — o
-            relacionamento: portabilidade de salário, débito automático e produtos contratados
-            costumam valer meio ponto percentual.
+            As taxas anunciadas são pisos que pressupõem relacionamento com o
+            banco. Na prática, a proposta que chega até você depende de cinco
+            fatores: o percentual de entrada (quanto maior, menor o risco), a
+            faixa de score de crédito, o tipo de renda (CLT é mais barato que
+            renda variável), o prazo escolhido e — o que mais tem espaço de
+            negociação — o relacionamento: portabilidade de salário, débito
+            automático e produtos contratados costumam valer meio ponto
+            percentual.
           </p>
           <p>
-            Vale abrir relacionamento com o banco alguns meses antes de pedir a carta de crédito, e
-            vale levar propostas de bancos concorrentes para negociar. Meio ponto em trinta anos é
-            uma quantia grande — teste isso no simulador acima.
+            Vale abrir relacionamento com o banco alguns meses antes de pedir a
+            carta de crédito, e vale levar propostas de bancos concorrentes para
+            negociar. Meio ponto em trinta anos é uma quantia grande — teste
+            isso no simulador acima.
           </p>
 
           <p>
@@ -142,7 +153,10 @@ export default function ImovelPage() {
             <Link href="/carro">simulador de financiamento de carro</Link>.
           </p>
 
-          <Faq items={FAQ} title="Perguntas frequentes sobre financiamento imobiliário" />
+          <Faq
+            items={FAQ}
+            title="Perguntas frequentes sobre financiamento imobiliário"
+          />
         </div>
 
         <AdSlot format="inline" />
