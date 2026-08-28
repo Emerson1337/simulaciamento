@@ -332,9 +332,15 @@ button {
 .brand:hover .word {
   color: var(--accent-ink);
 }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .brand .word {
     font-size: 16px;
+  }
+}
+/* Três abas mais dois botões não cabem ao lado do nome em telas estreitas. */
+@media (max-width: 430px) {
+  .brand .word {
+    display: none;
   }
 }
 

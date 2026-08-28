@@ -51,6 +51,12 @@ export const CloseIcon = () => (
   </svg>
 );
 
+export const GrowthIcon = () => (
+  <svg {...BASE}>
+    <path d="M4 19.5V8.5M9.7 19.5v-6M15.3 19.5V11M20.9 19.5V5.5" />
+  </svg>
+);
+
 export const CoinsIcon = () => (
   <svg {...BASE}>
     <ellipse cx="12" cy="6.4" rx="7" ry="2.9" />

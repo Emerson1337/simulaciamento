@@ -4,7 +4,16 @@ import Faq from "@/components/Faq";
 import AdSlot from "@/components/AdSlot";
 import JsonLd from "@/components/JsonLd";
 import { breadcrumbJsonLd } from "@/lib/site";
-import { BankIcon, CarIcon, HouseIcon, LockIcon, SparkIcon, TaxIcon, UserIcon } from "@/components/icons";
+import {
+  BankIcon,
+  CarIcon,
+  GrowthIcon,
+  HouseIcon,
+  LockIcon,
+  SparkIcon,
+  TaxIcon,
+  UserIcon,
+} from "@/components/icons";
 
 export const metadata: Metadata = {
   title: "Simulaciamento — simulador de financiamento de imóvel e carro",
@@ -83,6 +92,9 @@ export default function HomePage() {
             <Link href="/carro" className="btn">
               <CarIcon /> Simular carro
             </Link>
+            <Link href="/juros-compostos" className="btn">
+              <GrowthIcon /> Juros compostos
+            </Link>
           </div>
           <div className="hero-badges">
             <span>
@@ -108,6 +120,13 @@ export default function HomePage() {
         </div>
 
         <div className="link-cards">
+          <Link className="link-card" href="/juros-compostos">
+            <strong>Calculadora de juros compostos</strong>
+            <span>
+              Valor inicial, aporte mensal, taxa ao mês ou ao ano e prazo — com o gráfico do que os
+              juros renderam.
+            </span>
+          </Link>
           <Link className="link-card" href="/perfil">
             <strong>Seu perfil de crédito</strong>
             <span>

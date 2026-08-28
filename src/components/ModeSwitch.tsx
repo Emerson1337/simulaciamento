@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CarIcon, HouseIcon } from "./icons";
+import { CarIcon, GrowthIcon, HouseIcon } from "./icons";
 
 /**
  * Alterna entre os dois simuladores.
@@ -16,7 +16,7 @@ export default function ModeSwitch() {
   const pathname = usePathname();
 
   return (
-    <nav className="mode-switch" aria-label="Escolha o tipo de simulação">
+    <nav className="mode-switch" aria-label="Escolha a calculadora">
       <Link href="/imovel" aria-current={pathname.startsWith("/imovel") ? "page" : undefined}>
         <HouseIcon />
         <span>Imóvel</span>
@@ -24,6 +24,13 @@ export default function ModeSwitch() {
       <Link href="/carro" aria-current={pathname.startsWith("/carro") ? "page" : undefined}>
         <CarIcon />
         <span>Carro</span>
+      </Link>
+      <Link
+        href="/juros-compostos"
+        aria-current={pathname.startsWith("/juros-compostos") ? "page" : undefined}
+      >
+        <GrowthIcon />
+        <span>Juros</span>
       </Link>
     </nav>
   );

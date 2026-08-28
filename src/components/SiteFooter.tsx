@@ -26,6 +26,9 @@ export default function SiteFooter() {
                 <Link href="/carro">Financiamento de carro</Link>
               </li>
               <li>
+                <Link href="/juros-compostos">Calculadora de juros compostos</Link>
+              </li>
+              <li>
                 <Link href="/perfil">Seu perfil</Link>
               </li>
             </ul>

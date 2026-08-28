@@ -14,6 +14,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: absoluteUrl("/imovel"), lastModified, changeFrequency: "monthly", priority: 1 },
     { url: absoluteUrl("/carro"), lastModified, changeFrequency: "monthly", priority: 1 },
     {
+      url: absoluteUrl("/juros-compostos"),
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 1,
+    },
+    {
       url: absoluteUrl("/impostos/ipva-por-estado"),
       lastModified,
       changeFrequency: "monthly",
