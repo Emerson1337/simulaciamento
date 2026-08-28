@@ -1,13 +1,19 @@
 /**
  * Espaço reservado para anúncio.
  *
- * Renderiza uma caixa com altura mínima fixa mesmo vazio: quando o script do
- * AdSense entrar, o anúncio ocupa um espaço que já existia e o layout não pula
- * (Cumulative Layout Shift é um fator de ranqueamento no Core Web Vitals).
+ * Desligado: com o volume de acesso esperado, a receita não paga o custo de
+ * carregar script de terceiros e de cobrar consentimento de cookie. Os pontos
+ * onde o anúncio entraria seguem marcados nas páginas — ligar é trocar a
+ * constante abaixo para `true`.
  *
- * Para ativar: adicione o script do AdSense no layout e troque o conteúdo
- * interno pelo <ins className="adsbygoogle" />.
+ * Quando voltar a valer a pena: o componente devolve uma caixa com altura
+ * mínima fixa, para o anúncio ocupar um espaço que já existia e o layout não
+ * pular (CLS é fator de ranqueamento no Core Web Vitals). Aí basta somar o
+ * script do AdSense no layout e trocar o conteúdo interno pelo
+ * `<ins className="adsbygoogle" />`.
  */
+
+const ADS_ENABLED = false;
 
 type Format = "leaderboard" | "rectangle" | "inline";
 
@@ -18,6 +24,8 @@ export default function AdSlot({
   format?: Format;
   label?: string;
 }) {
+  if (!ADS_ENABLED) return null;
+
   return (
     <aside className="ad-slot" data-format={format} aria-hidden="true">
       {label}
