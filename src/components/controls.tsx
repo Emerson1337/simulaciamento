@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import AnimatedNumber from "./AnimatedNumber";
 
 /** Bloco de controles que abre e fecha — mantém a coluna curta em qualquer tela. */
@@ -52,10 +52,33 @@ export function NumberField({
   slider?: { min: number; max: number; step?: number };
 }) {
   const id = useId();
-  const handle = (raw: string) => {
+  /**
+   * O texto do campo enquanto ele está em foco.
+   *
+   * Sem isso o campo não pode ficar vazio: apagar o último dígito produz uma
+   * string que não vira número, o `onChange` não propaga e o valor anterior
+   * volta na tela. Aqui o rascunho manda enquanto o visitante digita, e no blur
+   * um campo vazio cai para o mínimo do campo.
+   */
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const propagate = (raw: string) => {
     const parsed = Number.parseFloat(raw);
     if (!Number.isNaN(parsed)) onChange(parsed);
   };
+
+  const handleTyping = (raw: string) => {
+    setDraft(raw);
+    propagate(raw);
+  };
+
+  const handleBlur = () => {
+    if (draft === null) return;
+    if (Number.isNaN(Number.parseFloat(draft))) onChange(min ?? 0);
+    setDraft(null);
+  };
+
+  const display = draft ?? (Number.isFinite(value) ? String(value) : "");
 
   return (
     <div className="field">
@@ -67,11 +90,13 @@ export function NumberField({
         id={id}
         type="number"
         inputMode="decimal"
-        value={Number.isFinite(value) ? value : ""}
+        value={display}
         min={min}
         max={max}
         step={step}
-        onChange={(event) => handle(event.target.value)}
+        onFocus={() => setDraft(display)}
+        onBlur={handleBlur}
+        onChange={(event) => handleTyping(event.target.value)}
       />
       {slider && (
         <input
@@ -81,7 +106,7 @@ export function NumberField({
           max={slider.max}
           step={slider.step ?? step}
           value={Math.min(Math.max(value, slider.min), slider.max)}
-          onChange={(event) => handle(event.target.value)}
+          onChange={(event) => propagate(event.target.value)}
         />
       )}
       {hint ? <p className="hint">{hint}</p> : null}
