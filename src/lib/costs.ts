@@ -7,6 +7,8 @@
  * inteira para quem quiser conferir antes.
  */
 
+import { toCents } from "./finance";
+
 export type Region = "Norte" | "Nordeste" | "Centro-Oeste" | "Sudeste" | "Sul" | "Brasil";
 
 export const REGIONS: Region[] = ["Norte", "Nordeste", "Centro-Oeste", "Sudeste", "Sul"];
@@ -134,6 +136,17 @@ export const findCityTax = (city: string): CityTax | undefined =>
 export const findStateVehicleTax = (state: string): StateVehicleTax | undefined =>
   STATE_VEHICLE_TAXES.find((entry) => entry.state === state);
 
+/** A capital do estado: é dela que saem ITBI, IPTU e emolumentos de referência. */
+export const findCapitalByState = (state: string): CityTax | undefined =>
+  CITY_TAXES.find((entry) => entry.state === state);
+
+export const STATE_OPTIONS: { value: string; label: string }[] = REAL_STATE_VEHICLE_TAXES.map(
+  (tax) => ({ value: tax.state, label: `${tax.name} (${tax.state})` }),
+);
+
+export const isStateCode = (value: unknown): value is string =>
+  typeof value === "string" && REAL_STATE_VEHICLE_TAXES.some((tax) => tax.state === value);
+
 /**
  * IPTU: base de cálculo e conversão para custo mensal.
  *
@@ -185,6 +198,6 @@ export const monthlyFuelCost = (
 export const carResaleValue = (price: number, months: number): number => {
   const years = months / 12;
   const firstYear = price * Math.pow(0.8, Math.min(years, 1));
-  if (years <= 1) return firstYear;
-  return firstYear * Math.pow(0.9, years - 1);
+  if (years <= 1) return toCents(firstYear);
+  return toCents(firstYear * Math.pow(0.9, years - 1));
 };

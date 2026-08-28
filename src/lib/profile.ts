@@ -6,6 +6,8 @@
  * abaixo, para a primeira tela já mostrar números plausíveis.
  */
 
+import { STATE_OPTIONS, isStateCode } from "./costs";
+
 export type IncomeType = "CLT" | "SERVIDOR" | "PJ" | "AUTONOMO" | "APOSENTADO";
 export type ScoreBand = "ATE_500" | "501_700" | "701_850" | "851_1000";
 export type Relationship = "NENHUM" | "CONTA" | "COMPLETO";
@@ -18,6 +20,8 @@ export interface Option<T extends string> {
 export interface Profile {
   name: string;
   age: number;
+  /** Sigla do estado: define IPVA, licenciamento, ITBI e IPTU de referência. */
+  state: string;
   monthlyIncome: number;
   coApplicantIncome: number;
   incomeType: IncomeType;
@@ -31,6 +35,7 @@ export interface Profile {
 export const DEFAULT_PROFILE: Profile = {
   name: "",
   age: 35,
+  state: "CE",
   monthlyIncome: 9000,
   coApplicantIncome: 0,
   incomeType: "CLT",
@@ -55,6 +60,8 @@ export const SCORE_BAND_OPTIONS = [
   { value: "501_700", label: "501 a 700 — regular" },
   { value: "ATE_500", label: "Até 500 — baixo" },
 ] as const satisfies readonly Option<ScoreBand>[];
+
+export const STATE_SELECT_OPTIONS = STATE_OPTIONS;
 
 export const RELATIONSHIP_OPTIONS = [
   { value: "NENHUM", label: "Nenhum — sou cliente novo" },
@@ -104,6 +111,7 @@ export function parseProfile(raw: unknown): Profile {
 
   return {
     name,
+    state: isStateCode(stored.state) ? stored.state : DEFAULT_PROFILE.state,
     age: Math.round(readNumber(stored.age, DEFAULT_PROFILE.age, 18, 90)),
     monthlyIncome: readNumber(stored.monthlyIncome, DEFAULT_PROFILE.monthlyIncome, 0, 10_000_000),
     coApplicantIncome: readNumber(stored.coApplicantIncome, DEFAULT_PROFILE.coApplicantIncome, 0, 10_000_000),

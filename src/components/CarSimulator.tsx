@@ -1,28 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  RATE_SOURCE_OPTIONS,
   effectiveAnnualCost,
   groupByYear,
   iofCredito,
   simulate,
+  solveNominalRate,
+  undisclosedCost,
   type AmortizationSystem,
   type ExtraStrategy,
   type LoanInput,
+  type RateSource,
 } from "@/lib/finance";
 import { suggestRate, VEHICLE_BANK_RATES, type RateProfile, type VehicleCondition } from "@/lib/rates";
 import {
-  STATE_VEHICLE_TAXES,
+  STATE_OPTIONS,
   carResaleValue,
   findStateVehicleTax,
   monthlyFuelCost,
 } from "@/lib/costs";
 import { householdIncome } from "@/lib/profile";
-import { useProfileState } from "@/lib/useProfile";
+import { updateProfile, useProfileState } from "@/lib/useProfile";
 import { annualToMonthly, humanMonths, money, money2, monthlyToAnnual, percent } from "@/lib/format";
 import { usePersistentState } from "@/lib/usePersistentState";
 import { NumberField, Panel, SelectField, Segmented, Tile } from "./controls";
 import ProfileSummaryCard from "./ProfileSummaryCard";
+import ControlRail from "./ControlRail";
 import FactList from "./FactList";
 import RateCard from "./RateCard";
 import BalanceChart from "./charts/BalanceChart";
@@ -37,12 +42,16 @@ import Link from "next/link";
 interface State {
   price: number;
   downPct: number;
-  uf: string;
+  /** Estado que preencheu os impostos: evita sobrescrever ajuste manual a cada render. */
+  taxesFromState: string;
   condition: VehicleCondition;
   system: AmortizationSystem;
+  rateSource: RateSource;
   monthlyRatePct: number;
+  contractCetPct: number;
   months: number;
   registrationFee: number;
+  gravame: number;
   includeIof: boolean;
   extraMonthly: number;
   extraAnnual: number;
@@ -60,12 +69,15 @@ interface State {
 const INITIAL: State = {
   price: 70000,
   downPct: 30,
-  uf: "CE",
+  taxesFromState: "CE",
   condition: "ZERO_KM",
   system: "PRICE",
+  rateSource: "NOMINAL",
   monthlyRatePct: 1.75,
+  contractCetPct: 28,
   months: 48,
   registrationFee: 900,
+  gravame: 180,
   includeIof: true,
   extraMonthly: 0,
   extraAnnual: 0,
@@ -100,6 +112,17 @@ export default function CarSimulator() {
   const [rateApplied, setRateApplied] = useState(false);
   const { profile } = useProfileState();
 
+  useEffect(() => {
+    if (profile.state === values.taxesFromState) return;
+    const found = findStateVehicleTax(profile.state);
+    if (!found) return;
+    patch({
+      taxesFromState: profile.state,
+      ipvaPct: found.ipvaPct,
+      licensing: found.licensing,
+    });
+  }, [profile.state, values.taxesFromState, patch]);
+
   const rateProfile: RateProfile = {
     ...profile,
     downPaymentPct: values.downPct,
@@ -111,8 +134,33 @@ export default function CarSimulator() {
   const downPayment = (values.price * values.downPct) / 100;
   const baseFinanced = values.price - downPayment;
   const iof = values.includeIof ? iofCredito(baseFinanced, values.months) : 0;
-  const financed = baseFinanced + iof + values.registrationFee;
-  const annualRatePct = monthlyToAnnual(values.monthlyRatePct);
+  const bankFees = iof + values.registrationFee + values.gravame;
+  const financed = baseFinanced + bankFees;
+
+  const contractShape = {
+    principal: financed,
+    indexationPct: 0,
+    months: values.months,
+    system: values.system,
+    feeOnBalancePct: 0,
+    feeOnAssetPct: 0,
+    assetValue: values.price,
+    fixedMonthlyFee: 0,
+    extraMonthly: 0,
+    extraAnnual: 0,
+    extraStrategy: values.extraStrategy,
+  };
+  const cetForRate = (candidateAnnualPct: number) =>
+    effectiveAnnualCost(
+      simulate({ ...contractShape, annualRatePct: candidateAnnualPct }, false),
+      bankFees,
+    );
+
+  const impliedAnnualRate =
+    values.rateSource === "CET" ? solveNominalRate(values.contractCetPct, cetForRate) : null;
+  const annualRatePct = impliedAnnualRate ?? monthlyToAnnual(values.monthlyRatePct);
+  const monthlyRatePct =
+    impliedAnnualRate === null ? values.monthlyRatePct : annualToMonthly(impliedAnnualRate);
 
   const loan: LoanInput = {
     principal: financed,
@@ -145,9 +193,14 @@ export default function CarSimulator() {
     fuelMonthly +
     values.maintenance +
     values.parking;
-  const totalMonthly = withExtra.firstPayment + ownershipMonthly;
+  const totalMonthly = withExtra.firstPayment + ownershipMonthly + values.extraMonthly;
 
-  const cet = effectiveAnnualCost(withExtra, iof + values.registrationFee);
+  const contractual = simulate({ ...contractShape, annualRatePct }, false);
+  const contractualCet = effectiveAnnualCost(contractual, bankFees);
+  const hiddenCost =
+    values.rateSource === "AUDITORIA"
+      ? undisclosedCost(contractual, values.contractCetPct, baseFinanced)
+      : null;
   const income = householdIncome(profile);
   const commitment = income > 0 ? (totalMonthly / income) * 100 : 0;
   const status = commitmentStatus(commitment);
@@ -189,6 +242,7 @@ export default function CarSimulator() {
       note: `${money2(values.licensing)}/ano, diluído`,
     },
     { label: "Estacionamento", value: values.parking },
+    { label: "Amortização extra planejada", value: values.extraMonthly },
   ];
 
   const applyRate = () => {
@@ -214,7 +268,7 @@ export default function CarSimulator() {
       </div>
 
       <div className="app">
-        <aside className="rail scroller">
+        <ControlRail>
           <ProfileSummaryCard />
           <RateCard
             kind="CARRO"
@@ -270,37 +324,87 @@ export default function CarSimulator() {
           <Panel
             title="Financiamento"
             icon={<BankIcon />}
-            note={`${percent(values.monthlyRatePct)} a.m.`}
+            note={`${percent(monthlyRatePct)} a.m.`}
             open
           >
-            <NumberField
-              label="Juros (% ao mês)"
-              value={values.monthlyRatePct}
-              onChange={(monthlyRatePct) => patch({ monthlyRatePct })}
-              min={0.3}
-              max={5}
-              step={0.01}
-              suffix={`${percent(annualRatePct)} a.a.`}
-              slider={{ min: 0.5, max: 4, step: 0.01 }}
+            <Segmented<RateSource>
+              label="A taxa que você tem em mãos"
+              value={values.rateSource}
+              onChange={(rateSource) => patch({ rateSource })}
+              options={RATE_SOURCE_OPTIONS}
+              hint={
+                values.rateSource === "NOMINAL"
+                  ? "A taxa nominal é a que a loja informa. O CET aparece calculado nos resultados."
+                  : "O CET só aparece no contrato. Ele embute juros, IOF e tarifas numa única taxa."
+              }
             />
-            <div className="presets">
-              <button type="button" className="star" onClick={applyRate}>
-                Seu perfil · {percent(annualToMonthly(suggestion.annualRatePct))} a.m.
-              </button>
-              {VEHICLE_BANK_RATES.map((bank) => (
-                <button
-                  key={bank.bank}
-                  type="button"
-                  onClick={() => patch({ monthlyRatePct: bank.monthlyPct })}
-                >
-                  {bank.bank} · {percent(bank.monthlyPct)}
-                </button>
-              ))}
-            </div>
-            <p className="hint">
-              Taxa de veículo é cotada ao mês, não ao ano. Compare sempre pelo CET, porque IOF e
-              tarifa de cadastro entram no valor financiado e mudam o custo real.
-            </p>
+
+            {values.rateSource !== "CET" && (
+              <NumberField
+                label="Juros (% ao mês)"
+                value={values.monthlyRatePct}
+                onChange={(monthlyRatePct) => patch({ monthlyRatePct })}
+                min={0.3}
+                max={5}
+                step={0.01}
+                suffix={`${percent(monthlyToAnnual(values.monthlyRatePct))} a.a.`}
+                slider={{ min: 0.5, max: 4, step: 0.01 }}
+              />
+            )}
+
+            {values.rateSource !== "NOMINAL" && (
+              <NumberField
+                label="CET do contrato (% a.a.)"
+                value={values.contractCetPct}
+                onChange={(contractCetPct) => patch({ contractCetPct })}
+                min={0}
+                max={120}
+                step={0.01}
+                suffix={`${percent(annualToMonthly(values.contractCetPct))} a.m.`}
+                slider={{ min: 10, max: 80, step: 0.1 }}
+                hint="Copie do contrato, onde ele é obrigatório. É o número que fecha juros, IOF e tarifas."
+              />
+            )}
+
+            {values.rateSource === "CET" && (
+              <p className="hint">
+                {impliedAnnualRate === null ? (
+                  <>
+                    Esse CET não fecha com os custos informados: só o IOF e as tarifas já custam
+                    mais do que ele. Revise o CET, a tarifa de cadastro ou o gravame.
+                  </>
+                ) : (
+                  <>
+                    Taxa nominal implícita: <b>{percent(monthlyRatePct)} a.m.</b> (
+                    {percent(impliedAnnualRate)} a.a.) — é ela que está rodando na simulação.
+                  </>
+                )}
+              </p>
+            )}
+
+            {values.rateSource === "NOMINAL" && (
+              <>
+                <div className="presets">
+                  <button type="button" className="star" onClick={applyRate}>
+                    Seu perfil · {percent(annualToMonthly(suggestion.annualRatePct))} a.m.
+                  </button>
+                  {VEHICLE_BANK_RATES.map((bank) => (
+                    <button
+                      key={bank.bank}
+                      type="button"
+                      onClick={() => patch({ monthlyRatePct: bank.monthlyPct })}
+                    >
+                      {bank.bank} · {percent(bank.monthlyPct)}
+                    </button>
+                  ))}
+                </div>
+                <p className="hint">
+                  Taxa de veículo é cotada ao mês, não ao ano. Compare sempre pelo CET, porque IOF e
+                  tarifas entram no valor financiado e mudam o custo real.
+                </p>
+              </>
+            )}
+
             <NumberField
               label="Prazo (meses)"
               value={values.months}
@@ -329,6 +433,14 @@ export default function CarSimulator() {
               min={0}
               step={50}
               hint="Cobrada uma vez e normalmente embutida no valor financiado. É negociável."
+            />
+            <NumberField
+              label="Registro de gravame (R$)"
+              value={values.gravame}
+              onChange={(gravame) => patch({ gravame })}
+              min={0}
+              step={10}
+              hint="Registro da alienação no Detran, entre R$ 60 e R$ 300 conforme o estado. Também entra no valor financiado — e no CET."
             />
             <Segmented<"SIM" | "NAO">
               label="IOF sobre o crédito"
@@ -383,20 +495,13 @@ export default function CarSimulator() {
           >
             <SelectField
               label="Estado"
-              value={values.uf}
-              onChange={(uf) => {
-                const found = findStateVehicleTax(uf);
-                patch({
-                  uf,
-                  ipvaPct: found?.ipvaPct ?? values.ipvaPct,
-                  licensing: found?.licensing ?? values.licensing,
-                });
-              }}
-              options={STATE_VEHICLE_TAXES.map((tax) => ({ value: tax.state, label: tax.name }))}
+              value={profile.state}
+              onChange={(state) => updateProfile({ state })}
+              options={STATE_OPTIONS}
               hint={
                 <>
-                  IPVA e licenciamento mudam por estado.{" "}
-                  <Link href="/impostos/ipva-por-estado">Ver a tabela dos 27 estados</Link>.
+                  Vem do seu perfil e vale nos dois simuladores. IPVA e licenciamento mudam por
+                  estado — <Link href="/impostos/ipva-por-estado">ver a tabela dos 27</Link>.
                 </>
               }
             />
@@ -480,7 +585,7 @@ export default function CarSimulator() {
               Restaurar valores padrão
             </button>
           </div>
-        </aside>
+        </ControlRail>
 
         <section className="results">
           <div className="tiles">
@@ -500,7 +605,9 @@ export default function CarSimulator() {
               label="Custo fixo mensal inicial"
               amount={totalMonthly}
               format={money2}
-              detail="parcela mais IPVA, licenciamento, seguro, combustível e manutenção — no 1º mês"
+              detail={`parcela, IPVA, licenciamento, seguro, combustível${
+                values.extraMonthly > 0 ? ", manutenção e o aporte extra" : " e manutenção"
+              } — no 1º mês`}
             />
             <Tile
               label="Renda comprometida"
@@ -557,16 +664,36 @@ export default function CarSimulator() {
               % do preço de tabela. Depois de quitado, o carro continua custando{" "}
               {money(ownershipMonthly)} por mês.
             </div>
-            {cet !== null && (
+            {contractualCet !== null && (
               <FactList
                 title="Custo efetivo total do financiamento"
                 items={[
-                  { label: "CET ao ano", value: `${percent(cet)} a.a.` },
-                  { label: "CET ao mês", value: `${percent(annualToMonthly(cet))} a.m.` },
-                  { label: "Taxa contratada", value: `${percent(values.monthlyRatePct)} a.m.` },
-                  { label: "IOF e tarifa embutidos", value: money(iof + values.registrationFee) },
+                  { label: "CET ao ano", value: `${percent(contractualCet)} a.a.` },
+                  { label: "CET ao mês", value: `${percent(annualToMonthly(contractualCet))} a.m.` },
+                  { label: "Taxa nominal", value: `${percent(monthlyRatePct)} a.m.` },
+                  { label: "Tarifas embutidas", value: money(bankFees) },
                 ]}
               />
+            )}
+            {hiddenCost !== null && contractualCet !== null && (
+              <div className={hiddenCost > 50 ? "callout" : "callout ok"}>
+                {hiddenCost > 50 ? (
+                  <>
+                    <b>Há {money(hiddenCost)} de custo não declarado nesta proposta.</b> Com a taxa
+                    de {percent(monthlyRatePct)} a.m. e as tarifas que você informou, o CET
+                    fecharia em {percent(contractualCet)} a.a. — o contrato diz{" "}
+                    {percent(values.contractCetPct)}. A diferença costuma ser seguro prestamista,
+                    tarifa de avaliação do veículo ou serviço de terceiro embutido. Peça a
+                    discriminação das tarifas antes de assinar.
+                  </>
+                ) : (
+                  <>
+                    <b>A proposta fecha.</b> O CET do contrato ({percent(values.contractCetPct)})
+                    corresponde à taxa de {percent(monthlyRatePct)} a.m. com o IOF e as
+                    tarifas que você informou — sem custo escondido.
+                  </>
+                )}
+              </div>
             )}
           </section>
 
@@ -759,11 +886,7 @@ export default function CarSimulator() {
               slices={[
                 { label: "Valor financiado", value: baseFinanced, color: "var(--series-1)" },
                 { label: "Juros", value: withExtra.totalInterest, color: "var(--series-2)" },
-                {
-                  label: "IOF e tarifa",
-                  value: iof + values.registrationFee,
-                  color: "var(--series-3)",
-                },
+                { label: "IOF e tarifas", value: bankFees, color: "var(--series-3)" },
               ]}
               centerLabel="pago ao banco"
               formatValue={money}
@@ -840,6 +963,12 @@ export default function CarSimulator() {
                     <tr>
                       <td>Tarifa de cadastro (embutida)</td>
                       <td className="n">{money2(values.registrationFee)}</td>
+                    </tr>
+                  )}
+                  {values.gravame > 0 && (
+                    <tr>
+                      <td>Registro de gravame (embutido)</td>
+                      <td className="n">{money2(values.gravame)}</td>
                     </tr>
                   )}
                   <tr className="total">

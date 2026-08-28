@@ -62,15 +62,18 @@ export const monthsFromTerm = (term: number, unit: TermUnit): number => {
   return Math.min(Math.max(Math.round(raw), 1), MAX_MONTHS);
 };
 
+/** Arredonda a saída de potência: Node e navegador divergem no último bit. */
+const stable = (value: number): number => Math.round(value * 1e12) / 1e12;
+
 /** Converte a taxa informada para a base mensal efetiva. */
 export const toMonthlyRate = (ratePct: number, basis: RateBasis): number => {
   if (basis === "MENSAL") return ratePct / 100;
-  return Math.pow(1 + ratePct / 100, 1 / 12) - 1;
+  return stable(Math.pow(1 + ratePct / 100, 1 / 12) - 1);
 };
 
 export const toAnnualRate = (ratePct: number, basis: RateBasis): number => {
   if (basis === "ANUAL") return ratePct / 100;
-  return Math.pow(1 + ratePct / 100, 12) - 1;
+  return stable(Math.pow(1 + ratePct / 100, 12) - 1);
 };
 
 export function simulateCompound(input: CompoundInput): CompoundResult {

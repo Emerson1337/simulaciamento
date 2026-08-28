@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  STATE_SELECT_OPTIONS,
   INCOME_TYPE_OPTIONS,
   RELATIONSHIP_OPTIONS,
   SCORE_BAND_OPTIONS,
@@ -40,6 +41,13 @@ export default function ProfileFields() {
           placeholder="Seu nome"
           onChange={(name) => updateProfile({ name })}
           hint="Só aparece na tela, para o resumo ficar seu. Nada é enviado para servidor nenhum."
+        />
+        <SelectField
+          label="Estado onde você mora"
+          value={profile.state}
+          onChange={(state) => updateProfile({ state })}
+          options={STATE_SELECT_OPTIONS}
+          hint="Define o IPVA e o licenciamento do simulador de carro e o ITBI, o IPTU e o cartório do de imóvel, pela capital do estado."
         />
         <NumberField
           label="Idade"

@@ -33,9 +33,12 @@ export function humanMonths(months: number): string {
   return `${y} e ${rest} ${rest === 1 ? "mês" : "meses"}`;
 }
 
+/** Arredonda a saída de potência: Node e navegador divergem no último bit. */
+const stable = (value: number): number => Math.round(value * 1e12) / 1e12;
+
 /** Converte % ao mês em % ao ano, para exibir taxas de veículo nas duas bases. */
 export const monthlyToAnnual = (monthlyPct: number): number =>
-  (Math.pow(1 + monthlyPct / 100, 12) - 1) * 100;
+  stable((Math.pow(1 + monthlyPct / 100, 12) - 1) * 100);
 
 export const annualToMonthly = (annualPct: number): number =>
-  (Math.pow(1 + annualPct / 100, 1 / 12) - 1) * 100;
+  stable((Math.pow(1 + annualPct / 100, 1 / 12) - 1) * 100);

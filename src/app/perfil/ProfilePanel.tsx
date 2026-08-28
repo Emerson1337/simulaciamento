@@ -6,6 +6,7 @@ import { LockIcon } from "@/components/icons";
 import { householdIncome } from "@/lib/profile";
 import { resetProfile, useProfileState } from "@/lib/useProfile";
 import { suggestRate } from "@/lib/rates";
+import { findCapitalByState, findStateVehicleTax } from "@/lib/costs";
 import { money, percent } from "@/lib/format";
 
 const PROPERTY_TERM = 360;
@@ -22,6 +23,9 @@ const REFERENCE_DOWN_PCT = 30;
 export default function ProfilePanel() {
   const { profile, saved } = useProfileState();
   const income = householdIncome(profile);
+
+  const vehicleTax = findStateVehicleTax(profile.state);
+  const capital = findCapitalByState(profile.state);
 
   const property = suggestRate("IMOVEL", {
     ...profile,
@@ -86,6 +90,26 @@ export default function ProfilePanel() {
                   </td>
                   <td className="n">{percent(vehicle.annualRatePct)} a.a.</td>
                 </tr>
+                {vehicleTax && (
+                  <tr>
+                    <td>
+                      IPVA e licenciamento em {vehicleTax.name}{" "}
+                      <Link href="/impostos/ipva-por-estado">(tabela)</Link>
+                    </td>
+                    <td className="n">{percent(vehicleTax.ipvaPct, 2)} a.a.</td>
+                  </tr>
+                )}
+                {capital && (
+                  <tr>
+                    <td>
+                      ITBI e IPTU em {capital.city}{" "}
+                      <Link href="/impostos/itbi-por-cidade">(tabela)</Link>
+                    </td>
+                    <td className="n">
+                      {percent(capital.itbiPct, 2)} · {percent(capital.iptuPct, 2)}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

@@ -1,29 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  RATE_SOURCE_OPTIONS,
   effectiveAnnualCost,
   groupByYear,
   simulate,
+  solveNominalRate,
+  undisclosedCost,
   type AmortizationSystem,
   type ExtraStrategy,
   type LoanInput,
+  type RateSource,
 } from "@/lib/finance";
 import { suggestRate, PROPERTY_BANK_RATES, type RateProfile } from "@/lib/rates";
 import {
   CITY_TAXES,
   PROPERTY_INSURANCE,
   PROPERTY_IPTU,
+  findCapitalByState,
   findCityTax,
   monthlyIptu,
 } from "@/lib/costs";
+import { reviewedAt } from "@/lib/market";
 import { householdIncome } from "@/lib/profile";
-import { useProfileState } from "@/lib/useProfile";
+import { updateProfile, useProfileState } from "@/lib/useProfile";
 import { humanMonths, money, money2, percent } from "@/lib/format";
 import { usePersistentState } from "@/lib/usePersistentState";
 import { CheckField, NumberField, Panel, SelectField, Segmented, Tile } from "./controls";
 import ProfileSummaryCard from "./ProfileSummaryCard";
+import ControlRail from "./ControlRail";
 import FactList, { type Fact } from "./FactList";
 import RateCard from "./RateCard";
 import BalanceChart from "./charts/BalanceChart";
@@ -39,6 +46,8 @@ interface State {
   price: number;
   downPct: number;
   city: string;
+  /** Estado que preencheu os impostos: evita sobrescrever ajuste manual a cada render. */
+  taxesFromState: string;
   itbiPct: number;
   registry: number;
   sfhDiscount: boolean;
@@ -46,7 +55,9 @@ interface State {
   deedCost: number;
   appraisal: number;
   system: AmortizationSystem;
+  rateSource: RateSource;
   ratePct: number;
+  contractCetPct: number;
   trPct: number;
   months: number;
   includeInsurance: boolean;
@@ -66,6 +77,7 @@ const INITIAL: State = {
   price: 300000,
   downPct: 30,
   city: "Fortaleza",
+  taxesFromState: "CE",
   itbiPct: 3,
   registry: 3400,
   sfhDiscount: true,
@@ -73,7 +85,9 @@ const INITIAL: State = {
   deedCost: 3200,
   appraisal: 3100,
   system: "SAC",
+  rateSource: "NOMINAL",
   ratePct: 11.5,
+  contractCetPct: 14.5,
   trPct: 1,
   months: 360,
   includeInsurance: true,
@@ -123,11 +137,49 @@ export default function PropertySimulator() {
   };
   const suggestion = suggestRate("IMOVEL", rateProfile);
 
+  useEffect(() => {
+    if (profile.state === values.taxesFromState) return;
+    const capital = findCapitalByState(profile.state);
+    if (!capital) return;
+    patch({
+      taxesFromState: profile.state,
+      city: capital.city,
+      itbiPct: capital.itbiPct,
+      iptuPct: capital.iptuPct,
+      registry: capital.registryEstimate,
+    });
+  }, [profile.state, values.taxesFromState, patch]);
+
   const financed = values.price * (1 - values.downPct / 100);
+  const bankFees = values.appraisal;
+  const netReceived = financed - bankFees;
+
+  const contractShape = {
+    principal: financed,
+    months: values.months,
+    system: values.system,
+    feeOnBalancePct: values.includeInsurance ? values.mipPct : 0,
+    feeOnAssetPct: values.includeInsurance ? values.dfiPct : 0,
+    assetValue: values.price,
+    fixedMonthlyFee: values.adminFee,
+    extraMonthly: 0,
+    extraAnnual: 0,
+    extraStrategy: values.extraStrategy,
+  };
+
+  /** O CET do contrato não embute TR: a correção futura é desconhecida. */
+  const contractualSimulation = (annualRatePct: number) =>
+    simulate({ ...contractShape, annualRatePct, indexationPct: 0 }, false);
+  const cetForRate = (annualRatePct: number) =>
+    effectiveAnnualCost(contractualSimulation(annualRatePct), bankFees);
+
+  const impliedRate =
+    values.rateSource === "CET" ? solveNominalRate(values.contractCetPct, cetForRate) : null;
+  const nominalRatePct = impliedRate ?? values.ratePct;
 
   const loan: LoanInput = {
     principal: financed,
-    annualRatePct: values.ratePct,
+    annualRatePct: nominalRatePct,
     indexationPct: values.trPct,
     months: values.months,
     system: values.system,
@@ -160,7 +212,13 @@ export default function PropertySimulator() {
   const upfrontTotal = upfrontRows.reduce((sum, row) => sum + row.value, 0);
   const availableCash = profile.savings + (values.useFgts ? profile.fgtsBalance : 0);
 
-  const cet = effectiveAnnualCost(withExtra, values.appraisal);
+  const contractual = contractualSimulation(nominalRatePct);
+  const contractualCet = effectiveAnnualCost(contractual, bankFees);
+  const projectedCet = effectiveAnnualCost(baseline, bankFees);
+  const hiddenCost =
+    values.rateSource === "AUDITORIA"
+      ? undisclosedCost(contractual, values.contractCetPct, netReceived)
+      : null;
   const income = householdIncome(profile);
   const commitment = income > 0 ? (withExtra.firstPayment / income) * 100 : 0;
   const status = commitmentStatus(commitment);
@@ -210,8 +268,14 @@ export default function PropertySimulator() {
   if (values.adminFee > 0) {
     installmentFacts.push({ label: "Tarifa de administração", value: money2(breakdown.fixedFee) });
   }
-  if (cet !== null) {
-    installmentFacts.push({ label: "CET aproximado", value: `${percent(cet)} a.a.` });
+  if (contractualCet !== null) {
+    installmentFacts.push({ label: "CET do contrato", value: `${percent(contractualCet)} a.a.` });
+  }
+  if (projectedCet !== null && values.trPct > 0) {
+    installmentFacts.push({
+      label: `CET com TR de ${percent(values.trPct, 1)}`,
+      value: `${percent(projectedCet)} a.a.`,
+    });
   }
 
   const applyRate = () => {
@@ -243,7 +307,7 @@ export default function PropertySimulator() {
       </div>
 
       <div className="app">
-        <aside className="rail scroller">
+        <ControlRail>
           <ProfileSummaryCard />
           <RateCard
             kind="IMOVEL"
@@ -291,10 +355,12 @@ export default function PropertySimulator() {
                 const found = findCityTax(city);
                 patch({
                   city,
+                  taxesFromState: found?.state ?? profile.state,
                   itbiPct: found?.itbiPct ?? values.itbiPct,
                   iptuPct: found?.iptuPct ?? values.iptuPct,
                   registry: found?.registryEstimate ?? values.registry,
                 });
+                if (found && found.state !== "--") updateProfile({ state: found.state });
               }}
               options={CITY_TAXES.map((entry) => ({
                 value: entry.city,
@@ -302,8 +368,8 @@ export default function PropertySimulator() {
               }))}
               hint={
                 <>
-                  ITBI e IPTU são municipais e mudam com a cidade.{" "}
-                  <Link href="/impostos/itbi-por-cidade">Ver as alíquotas das 27 capitais</Link>.
+                  Vem do estado do seu perfil, na capital. ITBI e IPTU são municipais e mudam com a
+                  cidade — <Link href="/impostos/itbi-por-cidade">ver as 27 capitais</Link>.
                 </>
               }
             />
@@ -359,34 +425,84 @@ export default function PropertySimulator() {
               ]}
               hint="SAC começa com parcela maior e cai todo mês. Price mantém a parcela fixa e cobra mais juros no total."
             />
-            <NumberField
-              label="Juros nominais (% a.a. + TR)"
-              value={values.ratePct}
-              onChange={(ratePct) => patch({ ratePct })}
-              min={5}
-              max={20}
-              step={0.01}
-              suffix={`${percent(values.ratePct)} a.a.`}
-              slider={{ min: 7, max: 16, step: 0.01 }}
+            <Segmented<RateSource>
+              label="A taxa que você tem em mãos"
+              value={values.rateSource}
+              onChange={(rateSource) => patch({ rateSource })}
+              options={RATE_SOURCE_OPTIONS}
+              hint={
+                values.rateSource === "NOMINAL"
+                  ? "A taxa nominal é a que o gerente informa. O CET aparece calculado nos resultados."
+                  : "O CET só aparece no contrato. Ele embute juros, seguros e tarifas numa única taxa."
+              }
             />
-            <div className="presets">
-              <button type="button" className="star" onClick={applyRate}>
-                Seu perfil · {percent(suggestion.annualRatePct)}
-              </button>
-              {PROPERTY_BANK_RATES.map((bank) => (
-                <button
-                  key={bank.bank}
-                  type="button"
-                  onClick={() => patch({ ratePct: bank.annualPct })}
-                >
-                  {bank.bank} · {percent(bank.annualPct)}
-                </button>
-              ))}
-            </div>
-            <p className="hint">
-              As taxas dos bancos são os mínimos anunciados em agosto de 2026 e pressupõem
-              relacionamento. Sem conta-salário e produtos, a proposta costuma vir acima disso.
-            </p>
+
+            {values.rateSource !== "CET" && (
+              <NumberField
+                label="Juros nominais (% a.a. + TR)"
+                value={values.ratePct}
+                onChange={(ratePct) => patch({ ratePct })}
+                min={5}
+                max={20}
+                step={0.01}
+                suffix={`${percent(values.ratePct)} a.a.`}
+                slider={{ min: 7, max: 16, step: 0.01 }}
+              />
+            )}
+
+            {values.rateSource !== "NOMINAL" && (
+              <NumberField
+                label="CET do contrato (% a.a.)"
+                value={values.contractCetPct}
+                onChange={(contractCetPct) => patch({ contractCetPct })}
+                min={0}
+                max={60}
+                step={0.01}
+                suffix={`${percent(values.contractCetPct)} a.a.`}
+                slider={{ min: 8, max: 30, step: 0.01 }}
+                hint="Copie do contrato ou da planilha de evolução teórica. É o número que fecha juros, seguros e tarifas."
+              />
+            )}
+
+            {values.rateSource === "CET" && (
+              <p className="hint">
+                {impliedRate === null ? (
+                  <>
+                    Esse CET não fecha com os custos informados: só os seguros e as tarifas já
+                    custam mais do que ele. Revise o CET, a tarifa de administração ou a avaliação.
+                  </>
+                ) : (
+                  <>
+                    Taxa nominal implícita: <b>{percent(impliedRate)} a.a.</b> — é ela que está
+                    rodando na simulação, junto da TR que você estimou.
+                  </>
+                )}
+              </p>
+            )}
+
+            {values.rateSource === "NOMINAL" && (
+              <>
+                <div className="presets">
+                  <button type="button" className="star" onClick={applyRate}>
+                    Seu perfil · {percent(suggestion.annualRatePct)}
+                  </button>
+                  {PROPERTY_BANK_RATES.map((bank) => (
+                    <button
+                      key={bank.bank}
+                      type="button"
+                      onClick={() => patch({ ratePct: bank.annualPct })}
+                    >
+                      {bank.bank} · {percent(bank.annualPct)}
+                    </button>
+                  ))}
+                </div>
+                <p className="hint">
+                  As taxas dos bancos são os mínimos anunciados em {reviewedAt} e pressupõem
+                  relacionamento. Sem conta-salário e produtos, a proposta costuma vir acima disso.
+                </p>
+              </>
+            )}
+
             <NumberField
               label="TR estimada (% a.a.)"
               value={values.trPct}
@@ -545,7 +661,7 @@ export default function PropertySimulator() {
               Restaurar valores padrão
             </button>
           </div>
-        </aside>
+        </ControlRail>
 
         <section className="results">
           <div className="tiles">
@@ -608,6 +724,26 @@ export default function PropertySimulator() {
               totalNote={(total) => `${money(total * 12)} por ano`}
             />
             <FactList title="Dentro da 1ª parcela" items={installmentFacts} />
+            {hiddenCost !== null && contractualCet !== null && (
+              <div className={hiddenCost > 50 ? "callout" : "callout ok"}>
+                {hiddenCost > 50 ? (
+                  <>
+                    <b>Há {money(hiddenCost)} de custo não declarado nesta proposta.</b> Com a taxa
+                    de {percent(values.ratePct)} e as tarifas que você informou, o CET fecharia em{" "}
+                    {percent(contractualCet)} a.a. — o contrato diz{" "}
+                    {percent(values.contractCetPct)}. A diferença costuma ser seguro prestamista,
+                    tarifa de avaliação ou registro do contrato. Peça a planilha de evolução
+                    teórica e a lista de tarifas.
+                  </>
+                ) : (
+                  <>
+                    <b>A proposta fecha.</b> O CET do contrato ({percent(values.contractCetPct)})
+                    corresponde à taxa de {percent(values.ratePct)} com as tarifas e os seguros que
+                    você informou — sem custo escondido.
+                  </>
+                )}
+              </div>
+            )}
           </section>
 
           <section className="block">

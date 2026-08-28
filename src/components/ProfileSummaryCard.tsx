@@ -27,7 +27,8 @@ export default function ProfileSummaryCard() {
         <div>
           <div className="name">{profile.name.trim() || "Perfil médio"}</div>
           <div className="meta">
-            {profile.age} anos · {labelOf(INCOME_TYPE_OPTIONS, profile.incomeType)}
+            {profile.age} anos · {profile.state} ·{" "}
+            {labelOf(INCOME_TYPE_OPTIONS, profile.incomeType)}
           </div>
         </div>
       </div>
