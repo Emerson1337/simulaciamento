@@ -11,6 +11,14 @@
  */
 
 import {
+  PROPERTY_BANKS,
+  PROPERTY_RATE_RANGE,
+  VEHICLE_BANKS,
+  VEHICLE_RATE_RANGE,
+  propertyBaseAnnualPct,
+  vehicleBaseAnnualPct,
+} from "./market";
+import {
   householdIncome,
   type IncomeType,
   type Profile,
@@ -50,34 +58,17 @@ export interface RateSuggestion {
   warnings: string[];
 }
 
-/**
- * Taxas de referência de mercado (agosto/2026).
- * São os mínimos anunciados — quem não tem relacionamento raramente os obtém.
- */
-export const PROPERTY_BANK_RATES = [
-  { bank: "Caixa", annualPct: 10.26, note: "menor taxa do mercado, exige relacionamento" },
-  { bank: "Banco do Brasil", annualPct: 11.6 },
-  { bank: "Santander", annualPct: 11.69 },
-  { bank: "Itaú", annualPct: 11.7 },
-  { bank: "Bradesco", annualPct: 11.7 },
-] as const;
+/** As taxas de mercado vivem em `market.ts`, o painel único de atualização. */
+export const PROPERTY_BANK_RATES = PROPERTY_BANKS;
+export const VEHICLE_BANK_RATES = VEHICLE_BANKS;
 
-/** Taxas de veículo em % ao mês, convertidas para % ao ano na interface. */
-export const VEHICLE_BANK_RATES = [
-  { bank: "Caixa", monthlyPct: 1.11 },
-  { bank: "Banco Inter", monthlyPct: 1.73 },
-  { bank: "Bradesco", monthlyPct: 1.8 },
-  { bank: "Média do mercado (BC)", monthlyPct: 1.9, note: "média de pessoas físicas" },
-  { bank: "Santander", monthlyPct: 2.11 },
-] as const;
+const PROPERTY_BASE = propertyBaseAnnualPct;
+const PROPERTY_FLOOR = PROPERTY_RATE_RANGE.floorPct;
+const PROPERTY_CEILING = PROPERTY_RATE_RANGE.ceilingPct;
 
-const PROPERTY_BASE = 11.9;
-const PROPERTY_FLOOR = 9.8;
-const PROPERTY_CEILING = 16.0;
-
-const VEHICLE_BASE = 25.0; // ≈ 1,88% a.m.
-const VEHICLE_FLOOR = 13.5; // ≈ 1,06% a.m.
-const VEHICLE_CEILING = 60.0; // ≈ 4,0% a.m., a média do BC para perfis ruins
+const VEHICLE_BASE = vehicleBaseAnnualPct;
+const VEHICLE_FLOOR = VEHICLE_RATE_RANGE.floorPct;
+const VEHICLE_CEILING = VEHICLE_RATE_RANGE.ceilingPct;
 
 /** Idade máxima ao fim do contrato aceita pelo SFH: 80 anos e 6 meses. */
 const MAX_AGE_AT_END = 80.5;

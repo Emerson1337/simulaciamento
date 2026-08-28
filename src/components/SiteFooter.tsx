@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SITE } from "@/lib/site";
+import { reviewedAt } from "@/lib/market";
 import Logo from "./Logo";
 
 export default function SiteFooter() {
@@ -76,7 +77,7 @@ export default function SiteFooter() {
             Confirme alíquotas de ITBI e IPVA na prefeitura e na Sefaz do seu estado, e emolumentos
             no cartório da sua região — eles mudam todo ano.
           </p>
-          <p>Taxas de referência coletadas em agosto de 2026. Código aberto sob licença MIT.</p>
+          <p>Taxas de referência coletadas em {reviewedAt}. Código aberto sob licença MIT.</p>
         </div>
       </div>
     </footer>

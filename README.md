@@ -104,14 +104,24 @@ O projeto foi montado para indexar bem desde o primeiro deploy:
 
 ## Anúncios
 
-Os espaços já estão reservados com altura mínima fixa (`AdSlot`), de modo que o anúncio ocupe um lugar que já existia e o layout não pule quando ele carregar — CLS é fator de ranqueamento no Core Web Vitals.
+**Desligados.** A constante `ADS_ENABLED` em `src/components/AdSlot.tsx` está em
+`false`, então o componente não renderiza nada — os pontos onde o anúncio
+entraria seguem marcados nas páginas, sem ocupar espaço na tela. Com o volume de
+acesso esperado, a receita não paga o custo de carregar script de terceiros nem
+de pedir consentimento de cookie.
 
-Para ativar o AdSense:
+Para ligar, no dia em que o tráfego justificar:
 
-1. Adicione o script do AdSense no `<head>` de `src/app/layout.tsx`.
-2. Troque o conteúdo interno de `src/components/AdSlot.tsx` pelo `<ins className="adsbygoogle" />` com o seu client ID e slot.
+1. Trocar `ADS_ENABLED` para `true`.
+2. Adicionar o script do AdSense no `layout.tsx`, via `next/script`.
+3. Trocar o conteúdo interno do `AdSlot` pelo `<ins className="adsbygoogle" />`
+   com o client ID e o slot, e publicar o `public/ads.txt`.
+4. Ativar a mensagem de consentimento de cookies no painel do AdSense — e
+   corrigir o rodapé e o `/sobre`, que hoje afirmam que não há script de
+   terceiros.
 
-O AdSense exige conteúdo próprio relevante para aprovar um site — as páginas editoriais já ajudam nesse critério.
+O AdSense também exige domínio próprio (não aceita subdomínio `*.vercel.app`) e
+conteúdo original — as páginas editoriais já atendem esse critério.
 
 ---
 
@@ -132,11 +142,36 @@ A matemática é verificada contra as fórmulas fechadas conhecidas: parcela da 
 
 Coletados em **agosto de 2026**. Alíquotas e emolumentos mudam com frequência — todos são editáveis na interface.
 
+### Como atualizar quando a Selic mudar
+
+Tudo que acompanha a Selic vive em **`src/lib/market.ts`**, e é o único arquivo a mexer:
+
+```ts
+export const selicAnnualPct = 14;   // decisão do Copom
+export const trAnnualPct = 1;       // TR projetada
+export const reviewedAt = "agosto de 2026";
+```
+
+Trocar `selicAnnualPct` reposiciona sozinho:
+
+| Derivado | Regra |
+|---|---|
+| Poupança | 0,5% ao mês + TR enquanto a Selic passar de 8,5%; abaixo disso, 70% da Selic |
+| CDI | Selic − 0,1 ponto |
+| Taxa de partida do imóvel | Selic − 2,1 pontos (SFH é financiado por poupança e FGTS, não acompanha a Selic para cima) |
+| Taxa de partida do veículo | Selic + 11 pontos |
+
+Os spreads são constantes no mesmo arquivo, para ajustar se o mercado se descolar. O que **não** deriva da Selic, e precisa ser atualizado à mão na mesma revisão: `PROPERTY_BANKS` e `VEHICLE_BANKS` (mínimos anunciados por banco), os pisos e tetos do motor de sugestão, e o mês em `reviewedAt` — que é o texto exibido no rodapé, no simulador de imóvel, na calculadora de juros e na página de metodologia.
+
+Impostos ficam em `src/lib/costs.ts` (IPVA e licenciamento por estado, ITBI e IPTU por capital) e não dependem da Selic.
+
 | Item | Referência |
 |---|---|
+| Selic | 14% a.a. |
 | Financiamento imobiliário | 10,26% a 11,70% a.a. + TR (mínimos anunciados) |
 | Financiamento de veículo | 1,11% a 2,11% a.m.; média do Banco Central ~1,9% a.m. |
-| ITBI | 3% na maioria das capitais (imposto municipal) |
+| ITBI | 2% a 3% conforme a capital (imposto municipal) |
+| IPTU | 0,3% a 1,2% ao ano sobre o valor venal |
 | Cartório | tabelas de emolumentos dos tribunais estaduais |
 | IPVA | 2% a 4% conforme o estado |
 | IOF | 0,38% + 0,0082% ao dia, teto de 365 dias (Decreto 6.306/2007) |

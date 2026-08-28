@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import JsonLd from "@/components/JsonLd";
 import { breadcrumbJsonLd, SITE } from "@/lib/site";
+import { reviewedAt, selicAnnualPct } from "@/lib/market";
 
 export const metadata: Metadata = {
   title: "Sobre o projeto e metodologia de cálculo",
@@ -68,7 +69,8 @@ export default function SobrePage() {
           <ul>
             <li>
               Taxas de financiamento imobiliário e de veículo: divulgações públicas dos bancos e
-              séries do Banco Central, coletadas em agosto de 2026.
+              séries do Banco Central, coletadas em {reviewedAt}, com a Selic em{" "}
+              {selicAnnualPct.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}% ao ano.
             </li>
             <li>ITBI: legislação municipal de cada capital.</li>
             <li>Emolumentos de cartório: tabelas dos tribunais de justiça estaduais.</li>

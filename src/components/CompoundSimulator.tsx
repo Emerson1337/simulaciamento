@@ -10,9 +10,11 @@ import {
   type RateBasis,
   type TermUnit,
 } from "@/lib/compound";
+import { INVESTMENT_BENCHMARKS, reviewedAt, selicAnnualPct } from "@/lib/market";
 import { humanMonths, money, money2, percent } from "@/lib/format";
 import { usePersistentState } from "@/lib/usePersistentState";
 import { NumberField, Panel, Segmented, Tile } from "./controls";
+import ControlRail from "./ControlRail";
 import FactList from "./FactList";
 import DonutChart from "./charts/DonutChart";
 import LineChart from "./charts/LineChart";
@@ -31,19 +33,13 @@ interface State {
 const INITIAL: State = {
   initial: 10000,
   monthlyContribution: 1000,
-  ratePct: 14,
+  ratePct: selicAnnualPct,
   rateBasis: "ANUAL",
   term: 10,
   termUnit: "ANOS",
 };
 
-/** Referências em % ao ano, com a Selic em 14%. */
-const RATE_PRESETS = [
-  { label: "Poupança", annualPct: 6.2 },
-  { label: "Selic", annualPct: 14 },
-  { label: "CDI", annualPct: 13.9 },
-  { label: "Bolsa (histórico)", annualPct: 12 },
-];
+
 
 export default function CompoundSimulator() {
   const [values, patch, reset] = usePersistentState<State>("sim-juros-v1", INITIAL);
@@ -84,7 +80,7 @@ export default function CompoundSimulator() {
       </div>
 
       <div className="app">
-        <aside className="rail scroller">
+        <ControlRail>
           <Panel title="Quanto você investe" icon={<CoinsIcon />} note={money(values.initial)} open>
             <NumberField
               label="Valor inicial (R$)"
@@ -143,16 +139,17 @@ export default function CompoundSimulator() {
               hint="A conversão entre as bases é composta, não uma divisão por 12: 1% ao mês são 12,68% ao ano."
             />
             <div className="presets">
-              {RATE_PRESETS.map((preset) => (
+              {INVESTMENT_BENCHMARKS.map((preset) => (
                 <button key={preset.label} type="button" onClick={() => applyPreset(preset.annualPct)}>
                   {preset.label} · {percent(preset.annualPct, 1)}
                 </button>
               ))}
             </div>
             <p className="hint">
-              Taxa nominal ao ano, com a Selic em 14%. A poupança rende 0,5% ao mês mais TR
-              enquanto a Selic estiver acima de 8,5%. Rendimento passado não garante rendimento
-              futuro, e nenhuma dessas referências desconta inflação nem imposto de renda.
+              Taxa nominal ao ano, com a Selic em {percent(selicAnnualPct, 2)} — referências de{" "}
+              {reviewedAt}. A poupança rende 0,5% ao mês mais TR enquanto a Selic estiver acima de
+              8,5%. Rendimento passado não garante rendimento futuro, e nenhuma dessas referências
+              desconta inflação nem imposto de renda.
             </p>
           </Panel>
 
@@ -186,7 +183,7 @@ export default function CompoundSimulator() {
               Restaurar valores padrão
             </button>
           </div>
-        </aside>
+        </ControlRail>
 
         <section className="results">
           <div className="tiles">
