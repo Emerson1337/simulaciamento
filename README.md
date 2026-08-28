@@ -1,4 +1,4 @@
-# Simulador de Financiamento
+# Simulaciamento
 
 Calculadora gratuita de financiamento **imobiliário** e **de veículo** no Brasil — com os custos que as simulações de banco costumam deixar de fora: ITBI, cartório, seguros obrigatórios, IOF, IPVA, licenciamento, combustível e manutenção.
 
@@ -11,12 +11,15 @@ Feita para responder a pergunta que a parcela sozinha não responde: **quanto is
 ## O que ela faz
 
 - **Dois simuladores em rotas próprias** — `/imovel` e `/carro`, com um switch no topo para alternar.
-- **Taxa proposta a partir do perfil** — idade, renda, tipo de vínculo, faixa de score, relacionamento bancário e entrada entram numa tabela de ajustes transparente: cada fator aparece com o peso em pontos percentuais que aplicou.
+- **Perfil único, salvo no navegador** — idade, renda, renda do segundo proponente, vínculo, score, relacionamento bancário, reserva e FGTS ficam em `/perfil` e numa gaveta acessível de qualquer página. Preenche uma vez, vale nos dois simuladores; sem preencher, os números partem de um perfil médio.
+- **Taxa proposta a partir do perfil** — cada fator aparece numa tabela de ajustes transparente, com o peso em pontos percentuais que aplicou.
 - **SAC e Price** — troca com um clique, comparando parcela inicial, parcela final e total de juros.
 - **Amortização extra** — valor mensal, aporte anual e escolha entre reduzir prazo ou reduzir parcela, com as duas curvas de saldo devedor no mesmo gráfico.
 - **CET aproximado** — calculado por TIR sobre o fluxo real (parcelas, seguros, tarifas e custos do banco), que é o número que permite comparar propostas.
 - **Custo mensal completo** — condomínio e IPTU no imóvel; IPVA, licenciamento, seguro, combustível e manutenção no carro.
-- **Tema claro e escuro**, responsivo, com os dados salvos apenas no navegador do visitante.
+- **Sete visualizações por simulação** — saldo devedor, dívida contra valor de revenda do carro, parcela mês a mês, composição do total pago, evolução ano a ano, barras de custo mensal e medidor de comprometimento de renda. Paleta validada para daltonismo e contraste nos dois temas.
+- **Tabelas de imposto publicadas** — `/impostos/ipva-por-estado` (27 estados) e `/impostos/itbi-por-cidade` (27 capitais), com ranking, valores em reais e o que cada linha representa por mês.
+- **Tema claro e escuro** com alternância manual, layout responsivo do celular ao desktop, e barras de rolagem internas que só aparecem no hover.
 
 ### Simulador de imóvel
 
@@ -87,7 +90,7 @@ O projeto foi montado para indexar bem desde o primeiro deploy:
 - **Rotas separadas por simulador**, cada uma com `title`, `description`, canonical e Open Graph próprios — duas páginas competindo por conjuntos de busca diferentes.
 - **Dados estruturados** `WebApplication`, `FAQPage` e `BreadcrumbList` em JSON-LD, renderizados no servidor. O bloco de FAQ é o que habilita as perguntas direto no resultado de busca.
 - **`sitemap.xml` e `robots.txt`** gerados em build pelo Metadata API do Next.
-- **Conteúdo editorial real** em cada página, além da calculadora — buscador indexa texto, e uma página só com formulário tem pouco a ranquear. Há ainda páginas de apoio sobre [SAC ou Price](/sac-ou-price), [amortização](/amortizacao) e [custos de compra](/custos-de-compra), com links cruzados.
+- **Conteúdo editorial real** em cada página, além da calculadora — buscador indexa texto, e uma página só com formulário tem pouco a ranquear. Há ainda páginas de apoio sobre [SAC ou Price](/sac-ou-price), [amortização](/amortizacao), [custos de compra](/custos-de-compra), [IPVA por estado](/impostos/ipva-por-estado) e [ITBI por capital](/impostos/itbi-por-cidade), com links cruzados.
 - **Todas as páginas estáticas** (prerender em build): o HTML sai pronto da CDN, com LCP baixo.
 - **HTML semântico** com um `<h1>` por página, hierarquia de headings correta, `lang="pt-BR"` e skip link.
 
@@ -118,7 +121,8 @@ A lógica financeira está isolada em `src/lib/`, sem dependência de React, e p
 
 - **`finance.ts`** — a amortização roda mês a mês, não por fórmula fechada: corrige o saldo pelo indexador, calcula juros sobre o saldo corrigido, amortiza conforme o sistema escolhido, soma encargos e aplica os aportes extras. Inclui o CET por bisseção e o IOF de crédito.
 - **`rates.ts`** — o motor de sugestão de taxa. Parte das taxas de mercado publicadas e aplica ajustes por score, entrada, tipo de renda, relacionamento, prazo e condição do veículo. Cada ajuste é devolvido com rótulo e justificativa, para a interface poder mostrar o raciocínio em vez de um número mágico.
-- **`costs.ts`** — ITBI e cartório por cidade, IPVA e licenciamento por estado, parâmetros de seguro e combustível.
+- **`costs.ts`** — ITBI e cartório nas 27 capitais, IPVA e licenciamento nos 27 estados, parâmetros de seguro, combustível e depreciação do veículo.
+- **`profile.ts` + `useProfile.ts`** — o perfil pessoal e o store que o compartilha entre a gaveta, a página `/perfil` e os dois simuladores. A leitura do `localStorage` acontece depois da hidratação, e tudo que vem de lá passa por validação campo a campo — sem `any` e sem casts.
 
 A matemática é verificada contra as fórmulas fechadas conhecidas: parcela da Price, soma de juros da SAC (`P·i·(n+1)/2`), conservação do principal e CET igual à taxa nominal quando não há custos adicionais.
 

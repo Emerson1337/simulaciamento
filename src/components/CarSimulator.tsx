@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   effectiveAnnualCost,
   groupByYear,
@@ -10,18 +10,35 @@ import {
   type ExtraStrategy,
   type LoanInput,
 } from "@/lib/finance";
-import { suggestRate, VEHICLE_BANK_RATES, type Profile } from "@/lib/rates";
-import { STATE_VEHICLE_TAXES, monthlyFuelCost } from "@/lib/costs";
+import { suggestRate, VEHICLE_BANK_RATES, type RateProfile, type VehicleCondition } from "@/lib/rates";
+import {
+  STATE_VEHICLE_TAXES,
+  carResaleValue,
+  findStateVehicleTax,
+  monthlyFuelCost,
+} from "@/lib/costs";
+import { householdIncome } from "@/lib/profile";
+import { useProfileState } from "@/lib/useProfile";
 import { annualToMonthly, humanMonths, money, money2, monthlyToAnnual, percent } from "@/lib/format";
 import { usePersistentState } from "@/lib/usePersistentState";
-import { NumberField, SelectField, Segmented, Tile } from "./controls";
-import ProfileForm from "./ProfileForm";
-import BalanceChart from "./BalanceChart";
+import { NumberField, Panel, SelectField, Segmented, Tile } from "./controls";
+import ProfileSummaryCard from "./ProfileSummaryCard";
+import FactList from "./FactList";
+import RateCard from "./RateCard";
+import BalanceChart from "./charts/BalanceChart";
+import CostBars from "./charts/CostBars";
+import DonutChart from "./charts/DonutChart";
+import Gauge from "./charts/Gauge";
+import LineChart from "./charts/LineChart";
+import YearlyStackChart, { stackLegendFor } from "./charts/YearlyStackChart";
+import { BankIcon, CarIcon, CoinsIcon, SparkIcon, TaxIcon } from "./icons";
+import Link from "next/link";
 
 interface State {
   price: number;
   downPct: number;
   uf: string;
+  condition: VehicleCondition;
   system: AmortizationSystem;
   monthlyRatePct: number;
   months: number;
@@ -30,7 +47,6 @@ interface State {
   extraMonthly: number;
   extraAnnual: number;
   extraStrategy: ExtraStrategy;
-  // custos de manter o carro
   ipvaPct: number;
   licensing: number;
   insuranceYearly: number;
@@ -39,20 +55,13 @@ interface State {
   fuelPrice: number;
   maintenance: number;
   parking: number;
-  // perfil
-  age: number;
-  income: number;
-  incomeType: Profile["incomeType"];
-  scoreBand: Profile["scoreBand"];
-  relationship: Profile["relationship"];
-  cleanRecord: boolean;
-  condition: NonNullable<Profile["vehicleCondition"]>;
 }
 
 const INITIAL: State = {
-  price: 90000,
+  price: 70000,
   downPct: 30,
   uf: "CE",
+  condition: "ZERO_KM",
   system: "PRICE",
   monthlyRatePct: 1.75,
   months: 48,
@@ -69,594 +78,801 @@ const INITIAL: State = {
   fuelPrice: 6.2,
   maintenance: 180,
   parking: 0,
-  age: 30,
-  income: 8000,
-  incomeType: "CLT",
-  scoreBand: "701_850",
-  relationship: "CONTA",
-  cleanRecord: true,
-  condition: "ZERO_KM",
 };
 
+const COMMITMENT_ZONES = [
+  { upTo: 25, color: "var(--good-fill)" },
+  { upTo: 35, color: "var(--warn-fill)" },
+  { upTo: 60, color: "var(--crit-fill)" },
+];
+
+const asPercent = (value: number): string =>
+  `${value.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%`;
+
+function commitmentStatus(commitment: number): { label: string; className: string } {
+  if (commitment <= 25) return { label: "confortável", className: "ok" };
+  if (commitment <= 35) return { label: "apertado — o carro pesa no orçamento", className: "warn" };
+  return { label: "muito alto para um bem que desvaloriza", className: "crit" };
+}
+
 export default function CarSimulator() {
-  const [s, patch, reset] = usePersistentState<State>("sim-carro-v1", INITIAL);
+  const [values, patch, reset] = usePersistentState<State>("sim-carro-v2", INITIAL);
   const [rateApplied, setRateApplied] = useState(false);
+  const { profile } = useProfileState();
 
-  const profile: Profile = {
-    age: s.age,
-    monthlyIncome: s.income,
-    incomeType: s.incomeType,
-    scoreBand: s.scoreBand,
-    relationship: s.relationship,
-    cleanRecord: s.cleanRecord,
-    downPaymentPct: s.downPct,
-    months: s.months,
-    vehicleCondition: s.condition,
+  const rateProfile: RateProfile = {
+    ...profile,
+    downPaymentPct: values.downPct,
+    months: values.months,
+    vehicleCondition: values.condition,
   };
-  const suggestion = useMemo(() => suggestRate("CARRO", profile), [
-    s.age,
-    s.income,
-    s.incomeType,
-    s.scoreBand,
-    s.relationship,
-    s.cleanRecord,
-    s.downPct,
-    s.months,
-    s.condition,
-  ]);
+  const suggestion = suggestRate("CARRO", rateProfile);
 
-  const downPayment = (s.price * s.downPct) / 100;
-  const baseFinanced = s.price - downPayment;
-  const iof = s.includeIof ? iofCredito(baseFinanced, s.months) : 0;
-  // IOF e tarifa de cadastro normalmente são embutidos no valor financiado.
-  const financed = baseFinanced + iof + s.registrationFee;
-  const annualRatePct = monthlyToAnnual(s.monthlyRatePct);
+  const downPayment = (values.price * values.downPct) / 100;
+  const baseFinanced = values.price - downPayment;
+  const iof = values.includeIof ? iofCredito(baseFinanced, values.months) : 0;
+  const financed = baseFinanced + iof + values.registrationFee;
+  const annualRatePct = monthlyToAnnual(values.monthlyRatePct);
 
   const loan: LoanInput = {
     principal: financed,
     annualRatePct,
-    indexationPct: 0, // financiamento de veículo é prefixado, sem correção
-    months: s.months,
-    system: s.system,
+    indexationPct: 0,
+    months: values.months,
+    system: values.system,
     feeOnBalancePct: 0,
     feeOnAssetPct: 0,
-    assetValue: s.price,
+    assetValue: values.price,
     fixedMonthlyFee: 0,
-    extraMonthly: s.extraMonthly,
-    extraAnnual: s.extraAnnual,
-    extraStrategy: s.extraStrategy,
+    extraMonthly: values.extraMonthly,
+    extraAnnual: values.extraAnnual,
+    extraStrategy: values.extraStrategy,
   };
 
-  const baseline = useMemo(() => simulate(loan, false), [JSON.stringify(loan)]);
-  const hasExtra = s.extraMonthly > 0 || s.extraAnnual > 0;
-  const withExtra = useMemo(
-    () => (hasExtra ? simulate(loan, true) : baseline),
-    [JSON.stringify(loan), hasExtra, baseline],
-  );
+  const baseline = simulate(loan, false);
+  const hasExtra = values.extraMonthly > 0 || values.extraAnnual > 0;
+  const withExtra = hasExtra ? simulate(loan, true) : baseline;
 
-  // --- custo de manter o carro ---
-  const ipvaMonthly = (s.price * (s.ipvaPct / 100)) / 12;
-  const licensingMonthly = s.licensing / 12;
-  const insuranceMonthly = s.insuranceYearly / 12;
-  const fuelMonthly = monthlyFuelCost(s.monthlyKm, s.kmPerLiter, s.fuelPrice);
+  const ipvaYearly = values.price * (values.ipvaPct / 100);
+  const ipvaMonthly = ipvaYearly / 12;
+  const licensingMonthly = values.licensing / 12;
+  const insuranceMonthly = values.insuranceYearly / 12;
+  const fuelMonthly = monthlyFuelCost(values.monthlyKm, values.kmPerLiter, values.fuelPrice);
   const ownershipMonthly =
-    ipvaMonthly + licensingMonthly + insuranceMonthly + fuelMonthly + s.maintenance + s.parking;
+    ipvaMonthly +
+    licensingMonthly +
+    insuranceMonthly +
+    fuelMonthly +
+    values.maintenance +
+    values.parking;
   const totalMonthly = withExtra.firstPayment + ownershipMonthly;
 
-  const cet = effectiveAnnualCost(withExtra, iof + s.registrationFee);
-  const commitment = s.income > 0 ? (totalMonthly / s.income) * 100 : 0;
-  const commitClass = commitment <= 20 ? "ok" : commitment <= 30 ? "warn" : "crit";
+  const cet = effectiveAnnualCost(withExtra, iof + values.registrationFee);
+  const income = householdIncome(profile);
+  const commitment = income > 0 ? (totalMonthly / income) * 100 : 0;
+  const status = commitmentStatus(commitment);
 
   const years = groupByYear(withExtra.schedule);
-
-  // Custo total de propriedade ao longo do financiamento.
   const ownershipOverTerm = ownershipMonthly * withExtra.months;
   const trueCost = downPayment + withExtra.totalPaid + ownershipOverTerm;
 
+  const resaleSeries = withExtra.schedule.map((row) => carResaleValue(values.price, row.month));
+  const balanceSeries = withExtra.schedule.map((row) => row.balance);
+  const underwaterMonth = withExtra.schedule.findIndex(
+    (row, index) => index > 0 && row.balance <= resaleSeries[index],
+  );
+
+  const monthlyCosts = withExtra.schedule
+    .slice(1)
+    .map((row) => row.payment + ownershipMonthly + values.extraMonthly);
+  const afterPayoff = Array.from({ length: 12 }, () => ownershipMonthly);
+  const monthlyCostSeries = [monthlyCosts[0] ?? ownershipMonthly, ...monthlyCosts, ...afterPayoff];
+  const lastMonthlyCost = monthlyCosts[monthlyCosts.length - 1] ?? ownershipMonthly;
+
+  const monthlyRows = [
+    { label: "Parcela do financiamento", value: withExtra.firstPayment, emphasis: true },
+    { label: "Combustível", value: fuelMonthly, note: `${values.monthlyKm.toLocaleString("pt-BR")} km a ${values.kmPerLiter} km/l` },
+    {
+      label: "Seguro",
+      value: insuranceMonthly,
+      note: `${money(values.insuranceYearly)}/ano`,
+    },
+    {
+      label: "IPVA",
+      value: ipvaMonthly,
+      note: `${percent(values.ipvaPct, 2)} do valor · ${money(ipvaYearly)}/ano`,
+    },
+    { label: "Manutenção", value: values.maintenance, note: "revisões, pneus, óleo" },
+    {
+      label: "Licenciamento",
+      value: licensingMonthly,
+      note: `${money2(values.licensing)}/ano, diluído`,
+    },
+    { label: "Estacionamento", value: values.parking },
+  ];
+
   const applyRate = () => {
-    patch({
-      monthlyRatePct: Number(annualToMonthly(suggestion.annualRatePct).toFixed(2)),
-    });
+    patch({ monthlyRatePct: Number(annualToMonthly(suggestion.annualRatePct).toFixed(2)) });
     setRateApplied(true);
   };
 
   return (
-    <div className="app">
-      <aside className="rail">
-        <ProfileForm
-          kind="CARRO"
-          profile={profile}
-          onChange={(p) => {
-            setRateApplied(false);
-            patch({
-              age: p.age ?? s.age,
-              income: p.monthlyIncome ?? s.income,
-              incomeType: p.incomeType ?? s.incomeType,
-              scoreBand: p.scoreBand ?? s.scoreBand,
-              relationship: p.relationship ?? s.relationship,
-              cleanRecord: p.cleanRecord ?? s.cleanRecord,
-              condition: p.vehicleCondition ?? s.condition,
-            });
-          }}
-          suggestion={suggestion}
-          onApply={applyRate}
-          applied={rateApplied}
-        />
+    <>
+      <div className="mini-summary">
+        <div className="cell">
+          <span className="k">Parcela</span>
+          <span className="v">{money2(withExtra.firstPayment)}</span>
+        </div>
+        <div className="cell">
+          <span className="k">Custo mensal</span>
+          <span className="v">{money2(totalMonthly)}</span>
+        </div>
+        <div className="cell">
+          <span className="k">Renda</span>
+          <span className="v">{commitment.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</span>
+        </div>
+      </div>
 
-        <fieldset className="card">
-          <legend>Veículo e entrada</legend>
-          <NumberField
-            label="Valor do veículo"
-            value={s.price}
-            onChange={(price) => patch({ price })}
-            min={10000}
-            step={1000}
-            suffix={money(s.price)}
-            slider={{ min: 20000, max: 400000, step: 1000 }}
+      <div className="app">
+        <aside className="rail scroller">
+          <ProfileSummaryCard />
+          <RateCard
+            kind="CARRO"
+            suggestion={suggestion}
+            applied={rateApplied}
+            onApply={applyRate}
           />
-          <NumberField
-            label="Entrada (%)"
-            value={s.downPct}
-            onChange={(downPct) => patch({ downPct })}
-            min={0}
-            max={90}
-            suffix={money(downPayment)}
-            slider={{ min: 0, max: 90 }}
-            hint={
-              s.downPct < 20 ? (
-                <>Entrada abaixo de 20% encarece bastante a taxa e pode ser recusada.</>
-              ) : (
-                <>Valor financiado: <span className="num">{money(financed)}</span></>
-              )
-            }
-          />
-        </fieldset>
 
-        <fieldset className="card">
-          <legend>Financiamento</legend>
-          <NumberField
-            label="Juros (% ao mês)"
-            value={s.monthlyRatePct}
-            onChange={(monthlyRatePct) => patch({ monthlyRatePct })}
-            min={0.3}
-            max={5}
-            step={0.01}
-            suffix={`${percent(annualRatePct)} a.a.`}
-            slider={{ min: 0.5, max: 4, step: 0.01 }}
-          />
-          <div className="presets">
-            <button type="button" className="star" onClick={applyRate}>
-              Seu perfil · {percent(annualToMonthly(suggestion.annualRatePct))} a.m.
-            </button>
-            {VEHICLE_BANK_RATES.map((b) => (
-              <button
-                key={b.bank}
-                type="button"
-                onClick={() => patch({ monthlyRatePct: b.monthlyPct })}
-              >
-                {b.bank} · {percent(b.monthlyPct)}
+          <Panel title="Veículo e entrada" icon={<CarIcon />} note={money(values.price)} open>
+            <NumberField
+              label="Valor do veículo"
+              value={values.price}
+              onChange={(price) => patch({ price })}
+              min={10000}
+              step={1000}
+              suffix={money(values.price)}
+              slider={{ min: 20000, max: 400000, step: 1000 }}
+            />
+            <NumberField
+              label="Entrada (%)"
+              value={values.downPct}
+              onChange={(downPct) => patch({ downPct })}
+              min={0}
+              max={90}
+              suffix={money(downPayment)}
+              slider={{ min: 0, max: 90 }}
+              hint={
+                values.downPct < 20 ? (
+                  <>Entrada abaixo de 20% encarece bastante a taxa e pode ser recusada.</>
+                ) : (
+                  <>
+                    Valor financiado: <span className="num">{money(financed)}</span>
+                  </>
+                )
+              }
+            />
+            <SelectField<VehicleCondition>
+              label="Condição do veículo"
+              value={values.condition}
+              onChange={(condition) => {
+                setRateApplied(false);
+                patch({ condition });
+              }}
+              options={[
+                { value: "ZERO_KM", label: "0 km" },
+                { value: "SEMINOVO", label: "Seminovo (até 3 anos)" },
+                { value: "USADO", label: "Usado (acima de 3 anos)" },
+              ]}
+              hint="Carro usado vale menos como garantia — é o fator que mais mexe na taxa de veículo."
+            />
+          </Panel>
+
+          <Panel
+            title="Financiamento"
+            icon={<BankIcon />}
+            note={`${percent(values.monthlyRatePct)} a.m.`}
+            open
+          >
+            <NumberField
+              label="Juros (% ao mês)"
+              value={values.monthlyRatePct}
+              onChange={(monthlyRatePct) => patch({ monthlyRatePct })}
+              min={0.3}
+              max={5}
+              step={0.01}
+              suffix={`${percent(annualRatePct)} a.a.`}
+              slider={{ min: 0.5, max: 4, step: 0.01 }}
+            />
+            <div className="presets">
+              <button type="button" className="star" onClick={applyRate}>
+                Seu perfil · {percent(annualToMonthly(suggestion.annualRatePct))} a.m.
               </button>
-            ))}
-          </div>
-          <p className="hint">
-            Taxa de veículo é cotada ao mês, não ao ano. Compare sempre pelo CET, porque IOF e
-            tarifa de cadastro entram no valor financiado e mudam o custo real.
-          </p>
-          <NumberField
-            label="Prazo (meses)"
-            value={s.months}
-            onChange={(months) => patch({ months })}
-            min={12}
-            max={60}
-            step={6}
-            suffix={humanMonths(s.months)}
-            slider={{ min: 12, max: 60, step: 6 }}
-            hint="Prazos acima de 48 meses costumam ter taxa maior e deixam a dívida acima do valor do carro por mais tempo."
-          />
-          <Segmented<AmortizationSystem>
-            label="Sistema de amortização"
-            value={s.system}
-            onChange={(system) => patch({ system })}
-            options={[
-              { value: "PRICE", label: "Price" },
-              { value: "SAC", label: "SAC" },
-            ]}
-            hint="Praticamente todo financiamento de veículo no Brasil é Price, com parcela fixa."
-          />
-          <NumberField
-            label="Tarifa de cadastro (R$)"
-            value={s.registrationFee}
-            onChange={(registrationFee) => patch({ registrationFee })}
-            min={0}
-            step={50}
-            hint="Cobrada uma vez e normalmente embutida no valor financiado. É negociável."
-          />
-          <NumberField
-            label="IOF"
-            value={s.includeIof ? 1 : 0}
-            onChange={(v) => patch({ includeIof: v > 0 })}
-            min={0}
-            max={1}
-            suffix={s.includeIof ? money(iof) : "não incluso"}
-            hint="Imposto federal obrigatório sobre crédito: 0,38% fixo mais 0,0082% ao dia, limitado a 365 dias. Use 1 para incluir e 0 para excluir."
-          />
-        </fieldset>
+              {VEHICLE_BANK_RATES.map((bank) => (
+                <button
+                  key={bank.bank}
+                  type="button"
+                  onClick={() => patch({ monthlyRatePct: bank.monthlyPct })}
+                >
+                  {bank.bank} · {percent(bank.monthlyPct)}
+                </button>
+              ))}
+            </div>
+            <p className="hint">
+              Taxa de veículo é cotada ao mês, não ao ano. Compare sempre pelo CET, porque IOF e
+              tarifa de cadastro entram no valor financiado e mudam o custo real.
+            </p>
+            <NumberField
+              label="Prazo (meses)"
+              value={values.months}
+              onChange={(months) => patch({ months })}
+              min={12}
+              max={60}
+              step={6}
+              suffix={humanMonths(values.months)}
+              slider={{ min: 12, max: 60, step: 6 }}
+              hint="Prazos acima de 48 meses costumam ter taxa maior e deixam a dívida acima do valor do carro por mais tempo."
+            />
+            <Segmented<AmortizationSystem>
+              label="Sistema de amortização"
+              value={values.system}
+              onChange={(system) => patch({ system })}
+              options={[
+                { value: "PRICE", label: "Price" },
+                { value: "SAC", label: "SAC" },
+              ]}
+              hint="Praticamente todo financiamento de veículo no Brasil é Price, com parcela fixa."
+            />
+            <NumberField
+              label="Tarifa de cadastro (R$)"
+              value={values.registrationFee}
+              onChange={(registrationFee) => patch({ registrationFee })}
+              min={0}
+              step={50}
+              hint="Cobrada uma vez e normalmente embutida no valor financiado. É negociável."
+            />
+            <Segmented<"SIM" | "NAO">
+              label="IOF sobre o crédito"
+              value={values.includeIof ? "SIM" : "NAO"}
+              onChange={(choice) => patch({ includeIof: choice === "SIM" })}
+              options={[
+                { value: "SIM", label: `Incluir (${money(iof)})` },
+                { value: "NAO", label: "Não incluir" },
+              ]}
+              hint="Imposto federal obrigatório sobre crédito: 0,38% fixo mais 0,0082% ao dia, limitado a 365 dias."
+            />
+          </Panel>
 
-        <fieldset className="card">
-          <legend>Amortização extra</legend>
-          <NumberField
-            label="Extra mensal (R$)"
-            value={s.extraMonthly}
-            onChange={(extraMonthly) => patch({ extraMonthly })}
-            min={0}
-            step={100}
-            suffix={s.extraMonthly > 0 ? `${money(s.extraMonthly)}/mês` : "sem extra"}
-            slider={{ min: 0, max: 5000, step: 100 }}
-          />
-          <NumberField
-            label="Aporte anual (R$)"
-            value={s.extraAnnual}
-            onChange={(extraAnnual) => patch({ extraAnnual })}
-            min={0}
-            step={500}
-          />
-          <Segmented<ExtraStrategy>
-            label="Estratégia"
-            value={s.extraStrategy}
-            onChange={(extraStrategy) => patch({ extraStrategy })}
-            options={[
-              { value: "PRAZO", label: "Reduzir prazo" },
-              { value: "PARCELA", label: "Reduzir parcela" },
-            ]}
-            hint="Em financiamento de veículo, antecipar dá direito a desconto proporcional dos juros futuros (Resolução CMN 4.320)."
-          />
-        </fieldset>
-
-        <fieldset className="card">
-          <legend>Custo de manter o carro</legend>
-          <SelectField
-            label="Estado"
-            value={s.uf}
-            onChange={(uf) => {
-              const found = STATE_VEHICLE_TAXES.find((x) => x.state === uf);
-              patch({
-                uf,
-                ipvaPct: found?.ipvaPct ?? s.ipvaPct,
-                licensing: found?.licensing ?? s.licensing,
-              });
-            }}
-            options={STATE_VEHICLE_TAXES.map((x) => ({ value: x.state, label: x.name }))}
-          />
-          <NumberField
-            label="IPVA (% ao ano sobre o valor)"
-            value={s.ipvaPct}
-            onChange={(ipvaPct) => patch({ ipvaPct })}
-            min={0}
-            max={6}
-            step={0.5}
-            suffix={`${money(ipvaMonthly)}/mês`}
-            hint="Calculado sobre o valor da tabela FIPE, que cai a cada ano — aqui usamos o valor atual do carro."
-          />
-          <NumberField
-            label="Licenciamento anual (R$)"
-            value={s.licensing}
-            onChange={(licensing) => patch({ licensing })}
-            min={0}
-            step={10}
-            suffix={`${money2(licensingMonthly)}/mês`}
-          />
-          <NumberField
-            label="Seguro anual (R$)"
-            value={s.insuranceYearly}
-            onChange={(insuranceYearly) => patch({ insuranceYearly })}
-            min={0}
-            step={100}
-            suffix={`${money(insuranceMonthly)}/mês`}
-            hint="Não é obrigatório por lei, mas o banco costuma exigir enquanto o carro estiver alienado."
-          />
-          <NumberField
-            label="Quilômetros por mês"
-            value={s.monthlyKm}
-            onChange={(monthlyKm) => patch({ monthlyKm })}
-            min={0}
-            step={100}
-            suffix={`${money(fuelMonthly)}/mês`}
-            slider={{ min: 0, max: 4000, step: 100 }}
-          />
-          <NumberField
-            label="Consumo (km por litro)"
-            value={s.kmPerLiter}
-            onChange={(kmPerLiter) => patch({ kmPerLiter })}
-            min={1}
-            max={30}
-            step={0.5}
-          />
-          <NumberField
-            label="Preço do combustível (R$/litro)"
-            value={s.fuelPrice}
-            onChange={(fuelPrice) => patch({ fuelPrice })}
-            min={1}
-            step={0.1}
-          />
-          <NumberField
-            label="Manutenção média (R$/mês)"
-            value={s.maintenance}
-            onChange={(maintenance) => patch({ maintenance })}
-            min={0}
-            step={20}
-            hint="Revisões, pneus, óleo. Em carro 0 km é menor nos primeiros anos."
-          />
-          <NumberField
-            label="Estacionamento (R$/mês)"
-            value={s.parking}
-            onChange={(parking) => patch({ parking })}
-            min={0}
-            step={50}
-          />
-        </fieldset>
-
-        <div className="reset-row">
-          <button
-            type="button"
-            onClick={() => {
-              reset();
-              setRateApplied(false);
-            }}
+          <Panel
+            title="Amortização extra"
+            icon={<SparkIcon />}
+            note={hasExtra ? `${money(values.extraMonthly)}/mês` : "sem extra"}
           >
-            Restaurar valores padrão
-          </button>
-        </div>
-      </aside>
+            <NumberField
+              label="Extra mensal (R$)"
+              value={values.extraMonthly}
+              onChange={(extraMonthly) => patch({ extraMonthly })}
+              min={0}
+              step={100}
+              suffix={values.extraMonthly > 0 ? `${money(values.extraMonthly)}/mês` : "sem extra"}
+              slider={{ min: 0, max: 5000, step: 100 }}
+            />
+            <NumberField
+              label="Aporte anual (R$)"
+              value={values.extraAnnual}
+              onChange={(extraAnnual) => patch({ extraAnnual })}
+              min={0}
+              step={500}
+              hint="Décimo terceiro, bônus, restituição do imposto de renda."
+            />
+            <Segmented<ExtraStrategy>
+              label="Estratégia"
+              value={values.extraStrategy}
+              onChange={(extraStrategy) => patch({ extraStrategy })}
+              options={[
+                { value: "PRAZO", label: "Reduzir prazo" },
+                { value: "PARCELA", label: "Reduzir parcela" },
+              ]}
+              hint="Em financiamento de veículo, antecipar dá direito a desconto proporcional dos juros futuros (Resolução CMN 4.320)."
+            />
+          </Panel>
 
-      <section className="results">
-        <div className="tiles">
-          <Tile
-            hero
-            label="Parcela"
-            amount={withExtra.firstPayment}
-            format={money2}
-            detail={
-              s.system === "PRICE"
-                ? `${s.months}x fixas de ${money2(baseline.firstPayment)}`
-                : `SAC — última parcela ≈ ${money(baseline.lastPayment)}`
-            }
-          />
-          <Tile
-            label="Custo mensal total"
-            amount={totalMonthly}
-            format={money2}
-            detail="parcela mais IPVA, seguro, combustível e manutenção"
-          />
-          <Tile
-            label="Quitação"
-            value={humanMonths(withExtra.months)}
-            detail={
-              hasExtra && withExtra.months < baseline.months
-                ? `${baseline.months - withExtra.months} meses antes do contratado`
-                : `prazo contratado: ${humanMonths(s.months)}`
-            }
-          />
-          <Tile
-            label="Juros totais"
-            amount={withExtra.totalInterest}
-            format={money}
-            detail={`${((withExtra.totalInterest / financed) * 100).toLocaleString("pt-BR", {
-              maximumFractionDigits: 0,
-            })}% sobre o valor financiado`}
-          />
-          <Tile
-            label="Comprometimento de renda"
-            amount={commitment}
-            format={(v) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%`}
+          <Panel
+            title="Custo de manter o carro"
+            icon={<TaxIcon />}
+            note={`${money(ownershipMonthly)}/mês`}
           >
-            <span className={`pill ${commitClass}`}>
-              {commitment <= 20
-                ? "confortável"
-                : commitment <= 30
-                  ? "apertado — carro pesa no orçamento"
-                  : "muito alto para um bem que desvaloriza"}
-            </span>
-          </Tile>
-        </div>
+            <SelectField
+              label="Estado"
+              value={values.uf}
+              onChange={(uf) => {
+                const found = findStateVehicleTax(uf);
+                patch({
+                  uf,
+                  ipvaPct: found?.ipvaPct ?? values.ipvaPct,
+                  licensing: found?.licensing ?? values.licensing,
+                });
+              }}
+              options={STATE_VEHICLE_TAXES.map((tax) => ({ value: tax.state, label: tax.name }))}
+              hint={
+                <>
+                  IPVA e licenciamento mudam por estado.{" "}
+                  <Link href="/impostos/ipva-por-estado">Ver a tabela dos 27 estados</Link>.
+                </>
+              }
+            />
+            <NumberField
+              label="IPVA (% ao ano sobre o valor)"
+              value={values.ipvaPct}
+              onChange={(ipvaPct) => patch({ ipvaPct })}
+              min={0}
+              max={6}
+              step={0.25}
+              suffix={`${money(ipvaYearly)}/ano · ${money(ipvaMonthly)}/mês`}
+              hint="Calculado sobre o valor da tabela FIPE, que cai a cada ano — aqui usamos o valor atual do carro."
+            />
+            <NumberField
+              label="Licenciamento anual (R$)"
+              value={values.licensing}
+              onChange={(licensing) => patch({ licensing })}
+              min={0}
+              step={10}
+              suffix={`${money2(values.licensing)}/ano · ${money2(licensingMonthly)}/mês`}
+            />
+            <NumberField
+              label="Seguro anual (R$)"
+              value={values.insuranceYearly}
+              onChange={(insuranceYearly) => patch({ insuranceYearly })}
+              min={0}
+              step={100}
+              suffix={`${money(values.insuranceYearly)}/ano · ${money(insuranceMonthly)}/mês`}
+              hint="Não é obrigatório por lei, mas o banco costuma exigir enquanto o carro estiver alienado."
+            />
+            <NumberField
+              label="Quilômetros por mês"
+              value={values.monthlyKm}
+              onChange={(monthlyKm) => patch({ monthlyKm })}
+              min={0}
+              step={100}
+              suffix={`${money(fuelMonthly)}/mês`}
+              slider={{ min: 0, max: 4000, step: 100 }}
+            />
+            <NumberField
+              label="Consumo (km por litro)"
+              value={values.kmPerLiter}
+              onChange={(kmPerLiter) => patch({ kmPerLiter })}
+              min={1}
+              max={30}
+              step={0.5}
+            />
+            <NumberField
+              label="Preço do combustível (R$/litro)"
+              value={values.fuelPrice}
+              onChange={(fuelPrice) => patch({ fuelPrice })}
+              min={1}
+              step={0.1}
+            />
+            <NumberField
+              label="Manutenção média (R$/mês)"
+              value={values.maintenance}
+              onChange={(maintenance) => patch({ maintenance })}
+              min={0}
+              step={20}
+              hint="Revisões, pneus, óleo. Em carro 0 km é menor nos primeiros anos."
+            />
+            <NumberField
+              label="Estacionamento (R$/mês)"
+              value={values.parking}
+              onChange={(parking) => patch({ parking })}
+              min={0}
+              step={50}
+            />
+          </Panel>
 
-        <section className="block">
-          <h2>Quanto o carro custa por mês, de verdade</h2>
-          <p className="blurb">
-            A parcela é só uma parte. Estes são todos os gastos recorrentes enquanto o carro for seu.
-          </p>
-          <div className="scroll-x">
-            <table>
-              <tbody>
-                <tr>
-                  <td>Parcela do financiamento</td>
-                  <td className="n">{money2(withExtra.firstPayment)}</td>
-                </tr>
-                <tr>
-                  <td>IPVA ({percent(s.ipvaPct, 1)} ao ano, diluído)</td>
-                  <td className="n">{money2(ipvaMonthly)}</td>
-                </tr>
-                <tr>
-                  <td>Licenciamento anual, diluído</td>
-                  <td className="n">{money2(licensingMonthly)}</td>
-                </tr>
-                <tr>
-                  <td>Seguro</td>
-                  <td className="n">{money2(insuranceMonthly)}</td>
-                </tr>
-                <tr>
-                  <td>
-                    Combustível ({s.monthlyKm.toLocaleString("pt-BR")} km a {s.kmPerLiter} km/l)
-                  </td>
-                  <td className="n">{money2(fuelMonthly)}</td>
-                </tr>
-                <tr>
-                  <td>Manutenção</td>
-                  <td className="n">{money2(s.maintenance)}</td>
-                </tr>
-                {s.parking > 0 && (
-                  <tr>
-                    <td>Estacionamento</td>
-                    <td className="n">{money2(s.parking)}</td>
-                  </tr>
-                )}
-                <tr className="total">
-                  <td>Total por mês</td>
-                  <td className="n">{money2(totalMonthly)}</td>
-                </tr>
-                <tr className="sub">
-                  <td>Sem a parcela, depois de quitado</td>
-                  <td className="n">{money2(ownershipMonthly)}</td>
-                </tr>
-                {cet !== null && (
-                  <tr className="sub">
-                    <td>CET aproximado do financiamento</td>
-                    <td className="n">
-                      {percent(cet)} a.a. · {percent(annualToMonthly(cet))} a.m.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="button-row" style={{ justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                reset();
+                setRateApplied(false);
+              }}
+            >
+              Restaurar valores padrão
+            </button>
           </div>
-          <div className="callout">
-            <b>O custo real:</b> somando entrada, todas as parcelas e os gastos de manter o carro
-            durante o financiamento, este veículo de {money(s.price)} vai consumir{" "}
-            {money(trueCost)} — cerca de{" "}
-            {((trueCost / s.price) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% do
-            preço de tabela. Diferente de um imóvel, um carro desvaloriza: parte desse dinheiro não
-            volta.
-          </div>
-        </section>
+        </aside>
 
-        <section className="block">
-          <h2>Entrada e custos da compra</h2>
-          <div className="scroll-x">
-            <table>
-              <tbody>
-                <tr>
-                  <td>Entrada ({s.downPct.toLocaleString("pt-BR")}%)</td>
-                  <td className="n">{money2(downPayment)}</td>
-                </tr>
-                <tr>
-                  <td>Valor a financiar</td>
-                  <td className="n">{money2(baseFinanced)}</td>
-                </tr>
-                {s.includeIof && (
-                  <tr>
-                    <td>IOF (embutido no financiamento)</td>
-                    <td className="n">{money2(iof)}</td>
-                  </tr>
-                )}
-                {s.registrationFee > 0 && (
-                  <tr>
-                    <td>Tarifa de cadastro (embutida)</td>
-                    <td className="n">{money2(s.registrationFee)}</td>
-                  </tr>
-                )}
-                <tr className="total">
-                  <td>Total financiado</td>
-                  <td className="n">{money2(financed)}</td>
-                </tr>
-                <tr className="sub">
-                  <td>Total pago ao banco ao longo do contrato</td>
-                  <td className="n">{money2(withExtra.totalPaid)}</td>
-                </tr>
-              </tbody>
-            </table>
+        <section className="results">
+          <div className="tiles">
+            <Tile
+              hero
+              label="Parcela"
+              amount={withExtra.firstPayment}
+              format={money2}
+              detail={
+                values.system === "PRICE"
+                  ? `${values.months}x fixas de ${money2(baseline.firstPayment)}`
+                  : `SAC — última parcela ≈ ${money(baseline.lastPayment)}`
+              }
+            />
+            <Tile
+              hero
+              label="Custo fixo mensal inicial"
+              amount={totalMonthly}
+              format={money2}
+              detail="parcela mais IPVA, licenciamento, seguro, combustível e manutenção — no 1º mês"
+            />
+            <Tile
+              label="Renda comprometida"
+              amount={commitment}
+              format={asPercent}
+              detail={`${money2(totalMonthly)} de ${money(income)} por mês, com tudo`}
+            >
+              <span className={`pill ${status.className}`}>{status.label}</span>
+            </Tile>
+            <Tile
+              label="Depois de quitado"
+              amount={ownershipMonthly}
+              format={money2}
+              detail="o carro continua custando isso por mês"
+            />
+            <Tile
+              label="Quitação"
+              value={humanMonths(withExtra.months)}
+              detail={
+                hasExtra && withExtra.months < baseline.months
+                  ? `${baseline.months - withExtra.months} meses antes do contratado`
+                  : `prazo contratado: ${humanMonths(values.months)}`
+              }
+            />
+            <Tile
+              label="Juros totais"
+              amount={withExtra.totalInterest}
+              format={money}
+              detail={`${((withExtra.totalInterest / financed) * 100).toLocaleString("pt-BR", {
+                maximumFractionDigits: 0,
+              })}% sobre o valor financiado`}
+            />
           </div>
-        </section>
 
-        <section className="block">
-          <h2>Saldo devedor ao longo do tempo</h2>
-          <p className="blurb">
-            Passe o mouse ou o dedo sobre o gráfico para ver o saldo de cada mês.
-          </p>
-          {hasExtra && (
+          <section className="block">
+            <h2>Quanto o carro custa por mês, de verdade</h2>
+            <p className="blurb">
+              A parcela é só uma parte. Estes são todos os gastos recorrentes enquanto o carro for
+              seu — a barra compara os tamanhos, o número é o valor exato.
+            </p>
+            <CostBars
+              rows={monthlyRows}
+              formatValue={money2}
+              totalLabel="Total por mês"
+              totalNote={(total) => `${money(total * 12)} por ano`}
+            />
+            <div className="callout">
+              <b>O custo real:</b> somando entrada, todas as parcelas e os gastos de manter o carro
+              durante o financiamento, este veículo de {money(values.price)} vai consumir{" "}
+              {money(trueCost)} — cerca de{" "}
+              {((trueCost / values.price) * 100).toLocaleString("pt-BR", {
+                maximumFractionDigits: 0,
+              })}
+              % do preço de tabela. Depois de quitado, o carro continua custando{" "}
+              {money(ownershipMonthly)} por mês.
+            </div>
+            {cet !== null && (
+              <FactList
+                title="Custo efetivo total do financiamento"
+                items={[
+                  { label: "CET ao ano", value: `${percent(cet)} a.a.` },
+                  { label: "CET ao mês", value: `${percent(annualToMonthly(cet))} a.m.` },
+                  { label: "Taxa contratada", value: `${percent(values.monthlyRatePct)} a.m.` },
+                  { label: "IOF e tarifa embutidos", value: money(iof + values.registrationFee) },
+                ]}
+              />
+            )}
+          </section>
+
+          <section className="block">
+            <h2>Como o custo mensal evolui</h2>
+            <p className="blurb">
+              A linha cheia é tudo que sai do bolso em cada mês. A tracejada é o piso: o que continua
+              a ser pago depois de quitar o financiamento, enquanto o carro for seu.
+            </p>
             <div className="legend">
-              <span>
-                <span className="sw" /> Com amortização extra
+              <span className="item">
+                <span className="swatch line" /> Custo mensal total
               </span>
-              <span>
-                <span className="sw b" /> Sem amortização extra
+              <span className="item">
+                <span className="swatch line dashed" /> Sem a parcela
               </span>
             </div>
-          )}
-          <BalanceChart
-            withExtra={withExtra.schedule}
-            baseline={hasExtra ? baseline.schedule : null}
-          />
-          <div className="compare">
-            {hasExtra ? (
-              <>
-                <div className="c save">
-                  <div className="k">Economia em juros</div>
-                  <div className="v">
-                    {money(baseline.totalInterest - withExtra.totalInterest)}
-                  </div>
-                </div>
-                <div className="c">
-                  <div className="k">Tempo poupado</div>
-                  <div className="v">
-                    {baseline.months > withExtra.months
-                      ? humanMonths(baseline.months - withExtra.months)
-                      : "—"}
-                  </div>
-                </div>
-                <div className="c">
-                  <div className="k">Total em extras</div>
-                  <div className="v">{money(withExtra.totalExtra)}</div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="c">
-                  <div className="k">Total pago ao banco</div>
-                  <div className="v">{money(baseline.totalPaid)}</div>
-                </div>
-                <div className="c">
-                  <div className="k">Juros sobre o financiado</div>
-                  <div className="v">
-                    {((baseline.totalInterest / financed) * 100).toLocaleString("pt-BR", {
-                      maximumFractionDigits: 0,
-                    })}
-                    %
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
+            <LineChart
+              series={[
+                {
+                  label: "Custo mensal total",
+                  color: "var(--series-1)",
+                  points: monthlyCostSeries,
+                },
+                {
+                  label: "Sem a parcela",
+                  color: "var(--series-3)",
+                  dashed: true,
+                  points: monthlyCostSeries.map(() => ownershipMonthly),
+                },
+              ]}
+              height={260}
+              annotations={[
+                {
+                  month: withExtra.months,
+                  value: ownershipMonthly,
+                  text: `quitado em ${humanMonths(withExtra.months)}`,
+                  color: "var(--series-1)",
+                  align: "end",
+                },
+              ]}
+              ariaLabel="Custo mensal do carro mês a mês, até a quitação e depois dela"
+              formatValue={money2}
+              tooltipTitle={(month) => `Mês ${Math.max(month, 1)}`}
+            />
+            <div className="compare">
+              <div className="c">
+                <div className="k">1º mês</div>
+                <div className="v">{money(totalMonthly)}</div>
+              </div>
+              <div className="c">
+                <div className="k">Último mês do contrato</div>
+                <div className="v">{money(lastMonthlyCost)}</div>
+              </div>
+              <div className="c save">
+                <div className="k">Depois de quitado</div>
+                <div className="v">{money(ownershipMonthly)}</div>
+              </div>
+            </div>
+          </section>
 
-        <section className="block">
-          <h2>Evolução ano a ano</h2>
-          <div className="scroll-x">
-            <table>
-              <thead>
-                <tr>
-                  <th>Ano</th>
-                  <th className="n">Pago no ano</th>
-                  <th className="n">Juros</th>
-                  <th className="n">Amortizado</th>
-                  <th className="n">Extras</th>
-                  <th className="n">Saldo final</th>
-                </tr>
-              </thead>
-              <tbody>
-                {years.map((y) => (
-                  <tr key={y.year}>
-                    <td>{y.year}º</td>
-                    <td className="n">{money(y.paid)}</td>
-                    <td className="n">{money(y.interest)}</td>
-                    <td className="n">{money(y.amortized)}</td>
-                    <td className="n">{y.extra > 0 ? money(y.extra) : "—"}</td>
-                    <td className="n">{money(y.endingBalance)}</td>
+          <section className="block">
+            <div className="block-head">
+              <div>
+                <h2>Isso cabe na sua renda?</h2>
+                <p className="blurb">
+                  Custo mensal total sobre a renda de {money(income)}. Para carro, o limite saudável
+                  é mais baixo que o de moradia: é um bem que desvaloriza.
+                </p>
+              </div>
+            </div>
+            <Gauge
+              value={commitment}
+              scaleMax={60}
+              zones={COMMITMENT_ZONES}
+              statusLabel={status.label}
+              statusClass={status.className}
+              caption={`Faixas: até 25% confortável, até 35% apertado, acima disso o carro compete com o resto do seu orçamento. Custo mensal de ${money2(totalMonthly)}.`}
+            />
+          </section>
+
+          <section className="block">
+            <h2>Saldo devedor ao longo do tempo</h2>
+            <p className="blurb">Passe o mouse ou o dedo sobre o gráfico para ver mês a mês.</p>
+            {hasExtra && (
+              <div className="legend">
+                <span className="item">
+                  <span className="swatch line" /> Com amortização extra
+                </span>
+                <span className="item">
+                  <span className="swatch line dashed" /> Sem amortização extra
+                </span>
+              </div>
+            )}
+            <BalanceChart
+              withExtra={withExtra.schedule}
+              baseline={hasExtra ? baseline.schedule : null}
+            />
+            <div className="compare">
+              {hasExtra ? (
+                <>
+                  <div className="c save">
+                    <div className="k">Economia em juros</div>
+                    <div className="v">
+                      {money(baseline.totalInterest - withExtra.totalInterest)}
+                    </div>
+                  </div>
+                  <div className="c">
+                    <div className="k">Tempo poupado</div>
+                    <div className="v">
+                      {baseline.months > withExtra.months
+                        ? humanMonths(baseline.months - withExtra.months)
+                        : "—"}
+                    </div>
+                  </div>
+                  <div className="c">
+                    <div className="k">Total em extras</div>
+                    <div className="v">{money(withExtra.totalExtra)}</div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="c">
+                    <div className="k">Total pago ao banco</div>
+                    <div className="v">{money(baseline.totalPaid)}</div>
+                  </div>
+                  <div className="c">
+                    <div className="k">Juros sobre o financiado</div>
+                    <div className="v">
+                      {((baseline.totalInterest / financed) * 100).toLocaleString("pt-BR", {
+                        maximumFractionDigits: 0,
+                      })}
+                      %
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="block">
+            <h2>Dívida contra o valor do carro</h2>
+            <p className="blurb">
+              O carro desvaloriza cerca de 20% no primeiro ano e 10% ao ano depois. Enquanto a linha
+              da dívida estiver acima da linha do valor, vender o carro não paga o financiamento.
+            </p>
+            <div className="legend">
+              <span className="item">
+                <span className="swatch line" style={{ borderTopColor: "var(--series-1)" }} /> Saldo
+                devedor
+              </span>
+              <span className="item">
+                <span className="swatch line" style={{ borderTopColor: "var(--series-2)" }} /> Valor
+                estimado de revenda
+              </span>
+            </div>
+            <LineChart
+              series={[
+                { label: "Saldo devedor", color: "var(--series-1)", points: balanceSeries },
+                { label: "Valor de revenda", color: "var(--series-2)", points: resaleSeries },
+              ]}
+              area={false}
+              height={260}
+              ariaLabel="Comparação entre saldo devedor e valor estimado de revenda do veículo"
+              formatValue={money}
+              tooltipTitle={(month) => `Mês ${month} · ano ${Math.ceil(Math.max(month, 1) / 12)}`}
+            />
+            <div className={underwaterMonth > 0 ? "callout ok" : "callout"}>
+              {underwaterMonth > 0 ? (
+                <>
+                  <b>A partir do mês {underwaterMonth}</b> ({humanMonths(underwaterMonth)}) o carro
+                  passa a valer mais do que você deve. Antes disso, uma venda ou uma perda total
+                  deixaria dívida sobrando.
+                </>
+              ) : (
+                <>
+                  <b>Atenção:</b> com esta entrada e este prazo, a dívida fica acima do valor do
+                  carro durante todo o contrato. Aumentar a entrada é o que corrige isso.
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="block">
+            <h2>Para onde vai cada real pago ao banco</h2>
+            <p className="blurb">
+              Total de {money(withExtra.totalPaid)} ao longo de {humanMonths(withExtra.months)}.
+            </p>
+            <DonutChart
+              slices={[
+                { label: "Valor financiado", value: baseFinanced, color: "var(--series-1)" },
+                { label: "Juros", value: withExtra.totalInterest, color: "var(--series-2)" },
+                {
+                  label: "IOF e tarifa",
+                  value: iof + values.registrationFee,
+                  color: "var(--series-3)",
+                },
+              ]}
+              centerLabel="pago ao banco"
+              formatValue={money}
+              ariaLabel="Composição do total pago ao banco"
+            />
+          </section>
+
+          <section className="block">
+            <h2>Evolução ano a ano</h2>
+            <p className="blurb">
+              Cada barra é o que saiu do bolso naquele ano. Passe o mouse para ver a divisão.
+            </p>
+            <div className="legend">
+              {stackLegendFor(years).map((entry) => (
+                <span className="item" key={entry.label}>
+                  <span className="swatch" style={{ background: entry.color }} /> {entry.label}
+                </span>
+              ))}
+            </div>
+            <YearlyStackChart years={years} />
+            <details style={{ marginTop: 12 }}>
+              <summary className="hint" style={{ cursor: "pointer" }}>
+                Ver os mesmos dados em tabela
+              </summary>
+              <div className="scroll-x scroller" style={{ marginTop: 8 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Ano</th>
+                      <th className="n">Pago no ano</th>
+                      <th className="n">Juros</th>
+                      <th className="n">Amortizado</th>
+                      <th className="n">Extras</th>
+                      <th className="n">Saldo final</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {years.map((year) => (
+                      <tr key={year.year}>
+                        <td>{year.year}º</td>
+                        <td className="n">{money(year.paid)}</td>
+                        <td className="n">{money(year.interest)}</td>
+                        <td className="n">{money(year.amortized)}</td>
+                        <td className="n">{year.extra > 0 ? money(year.extra) : "—"}</td>
+                        <td className="n">{money(year.endingBalance)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+
+          <section className="block">
+            <h2>Entrada e custos da compra</h2>
+            <div className="scroll-x scroller">
+              <table>
+                <tbody>
+                  <tr>
+                    <td>Entrada ({values.downPct.toLocaleString("pt-BR")}%)</td>
+                    <td className="n">{money2(downPayment)}</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  <tr>
+                    <td>Valor a financiar</td>
+                    <td className="n">{money2(baseFinanced)}</td>
+                  </tr>
+                  {values.includeIof && (
+                    <tr>
+                      <td>IOF (embutido no financiamento)</td>
+                      <td className="n">{money2(iof)}</td>
+                    </tr>
+                  )}
+                  {values.registrationFee > 0 && (
+                    <tr>
+                      <td>Tarifa de cadastro (embutida)</td>
+                      <td className="n">{money2(values.registrationFee)}</td>
+                    </tr>
+                  )}
+                  <tr className="total">
+                    <td>Total financiado</td>
+                    <td className="n">{money2(financed)}</td>
+                  </tr>
+                  <tr className="sub">
+                    <td>Total pago ao banco ao longo do contrato</td>
+                    <td className="n">{money2(withExtra.totalPaid)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div className={profile.savings >= downPayment ? "callout ok" : "callout"}>
+              <CoinsIcon />{" "}
+              {profile.savings >= downPayment ? (
+                <>
+                  <b>A entrada está coberta:</b> sua reserva de {money(profile.savings)} paga os{" "}
+                  {money(downPayment)} de entrada e ainda sobram{" "}
+                  {money(profile.savings - downPayment)} — deixe parte disso como reserva de
+                  emergência, não coloque tudo no carro.
+                </>
+              ) : (
+                <>
+                  <b>Faltam {money(downPayment - profile.savings)}:</b> a entrada de{" "}
+                  {money(downPayment)} está acima da reserva de {money(profile.savings)} que você
+                  informou no perfil.
+                </>
+              )}
+            </div>
+          </section>
         </section>
-      </section>
-    </div>
+      </div>
+    </>
   );
 }

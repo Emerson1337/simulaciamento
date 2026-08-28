@@ -2,13 +2,14 @@ import type { Metadata, Viewport } from "next";
 import { SITE, webApplicationJsonLd } from "@/lib/site";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import ProfileDrawer from "@/components/ProfileDrawer";
 import JsonLd from "@/components/JsonLd";
 import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   title: {
-    default: `${SITE.name} — imóvel e carro, com todos os custos`,
+    default: `${SITE.name} — ${SITE.tagline}`,
     template: `%s | ${SITE.name}`,
   },
   description: SITE.description,
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
     locale: SITE.locale,
     url: SITE.url,
     siteName: SITE.name,
-    title: `${SITE.name} — imóvel e carro, com todos os custos`,
+    title: `${SITE.name} — ${SITE.tagline}`,
     description: SITE.description,
   },
   twitter: {
@@ -40,8 +41,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f5f0" },
-    { media: "(prefers-color-scheme: dark)", color: "#101614" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f4ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1412" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -51,13 +52,15 @@ export const viewport: Viewport = {
  * As fontes entram por <link> em vez de next/font/google porque assim o build
  * não depende de acesso de rede ao Google — o projeto compila em qualquer
  * ambiente, incluindo CI restrito.
- *
- * Se quiser o último grau de performance, troque por next/font/google: ele
- * baixa e serve as fontes do seu próprio domínio, eliminando a conexão externa.
- * Só funciona onde o build tiver acesso a fonts.googleapis.com.
  */
 const FONTS_HREF =
   "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500;600&display=swap";
+
+/**
+ * Aplica o tema escolhido antes da primeira pintura. Sem isto, quem escolheu
+ * "escuro" num tema de sistema claro veria um flash branco a cada navegação.
+ */
+const THEME_SCRIPT = `try{var t=localStorage.getItem("simulaciamento.tema");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -66,6 +69,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href={FONTS_HREF} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
         <JsonLd data={webApplicationJsonLd()} />
@@ -75,6 +79,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteHeader />
         <main id="conteudo">{children}</main>
         <SiteFooter />
+        <ProfileDrawer />
       </body>
     </html>
   );

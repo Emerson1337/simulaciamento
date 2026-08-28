@@ -3,6 +3,32 @@
 import { useId } from "react";
 import AnimatedNumber from "./AnimatedNumber";
 
+/** Bloco de controles que abre e fecha — mantém a coluna curta em qualquer tela. */
+export function Panel({
+  title,
+  icon,
+  note,
+  open = false,
+  children,
+}: {
+  title: string;
+  icon?: React.ReactNode;
+  note?: React.ReactNode;
+  open?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="panel" open={open}>
+      <summary>
+        {icon ? <span className="panel-icon">{icon}</span> : null}
+        {title}
+        {note ? <span className="panel-note">{note}</span> : null}
+      </summary>
+      <div className="panel-body">{children}</div>
+    </details>
+  );
+}
+
 /** Campo numérico com slider opcional acoplado ao mesmo estado. */
 export function NumberField({
   label,
@@ -40,11 +66,12 @@ export function NumberField({
       <input
         id={id}
         type="number"
+        inputMode="decimal"
         value={Number.isFinite(value) ? value : ""}
         min={min}
         max={max}
         step={step}
-        onChange={(e) => handle(e.target.value)}
+        onChange={(event) => handle(event.target.value)}
       />
       {slider && (
         <input
@@ -54,9 +81,39 @@ export function NumberField({
           max={slider.max}
           step={slider.step ?? step}
           value={Math.min(Math.max(value, slider.min), slider.max)}
-          onChange={(e) => handle(e.target.value)}
+          onChange={(event) => handle(event.target.value)}
         />
       )}
+      {hint ? <p className="hint">{hint}</p> : null}
+    </div>
+  );
+}
+
+export function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  hint,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  hint?: React.ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        style={{ fontFamily: "var(--font-body)" }}
+        onChange={(event) => onChange(event.target.value)}
+      />
       {hint ? <p className="hint">{hint}</p> : null}
     </div>
   );
@@ -72,14 +129,18 @@ export function SelectField<T extends string>({
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string }[];
   hint?: React.ReactNode;
 }) {
   const id = useId();
+  const pick = (raw: string) => {
+    const found = options.find((option) => option.value === raw);
+    if (found) onChange(found.value);
+  };
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
+      <select id={id} value={value} onChange={(event) => pick(event.target.value)}>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -91,7 +152,7 @@ export function SelectField<T extends string>({
   );
 }
 
-/** Par de botões mutuamente exclusivos (SAC/Price, prazo/parcela). */
+/** Grupo de botões mutuamente exclusivos (SAC/Price, prazo/parcela). */
 export function Segmented<T extends string>({
   label,
   value,
@@ -102,7 +163,7 @@ export function Segmented<T extends string>({
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string }[];
   hint?: React.ReactNode;
 }) {
   return (
@@ -137,7 +198,12 @@ export function CheckField({
   const id = useId();
   return (
     <div className="check">
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
       <label htmlFor={id}>{label}</label>
     </div>
   );
@@ -168,14 +234,10 @@ export function Tile({
   children?: React.ReactNode;
 }) {
   return (
-    <div className={hero ? "tile hero" : "tile"}>
+    <div className={hero ? "tile lead" : "tile"}>
       <div className="k">{label}</div>
       <div className="v">
-        {amount !== undefined && format ? (
-          <AnimatedNumber value={amount} format={format} />
-        ) : (
-          value
-        )}
+        {amount !== undefined && format ? <AnimatedNumber value={amount} format={format} /> : value}
       </div>
       {detail ? <div className="d">{detail}</div> : null}
       {children}

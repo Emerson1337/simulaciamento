@@ -13,6 +13,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: absoluteUrl("/"), lastModified, changeFrequency: "monthly", priority: 1 },
     { url: absoluteUrl("/imovel"), lastModified, changeFrequency: "monthly", priority: 1 },
     { url: absoluteUrl("/carro"), lastModified, changeFrequency: "monthly", priority: 1 },
+    {
+      url: absoluteUrl("/impostos/ipva-por-estado"),
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.8,
+    },
+    {
+      url: absoluteUrl("/impostos/itbi-por-cidade"),
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.8,
+    },
+    { url: absoluteUrl("/impostos"), lastModified, changeFrequency: "monthly", priority: 0.6 },
+    { url: absoluteUrl("/perfil"), lastModified, changeFrequency: "yearly", priority: 0.5 },
     { url: absoluteUrl("/sac-ou-price"), lastModified, changeFrequency: "yearly", priority: 0.7 },
     { url: absoluteUrl("/amortizacao"), lastModified, changeFrequency: "yearly", priority: 0.7 },
     {

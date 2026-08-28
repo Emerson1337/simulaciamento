@@ -10,19 +10,19 @@
  * onde veio o número em vez de cuspir um valor mágico.
  */
 
+import {
+  householdIncome,
+  type IncomeType,
+  type Profile,
+  type Relationship,
+  type ScoreBand,
+} from "./profile";
+
 export type AssetKind = "IMOVEL" | "CARRO";
-export type IncomeType = "CLT" | "PJ" | "AUTONOMO" | "SERVIDOR" | "APOSENTADO";
-export type ScoreBand = "ATE_500" | "501_700" | "701_850" | "851_1000";
-export type Relationship = "NENHUM" | "CONTA" | "COMPLETO";
 export type VehicleCondition = "ZERO_KM" | "SEMINOVO" | "USADO";
 
-export interface Profile {
-  age: number;
-  monthlyIncome: number;
-  incomeType: IncomeType;
-  scoreBand: ScoreBand;
-  relationship: Relationship;
-  cleanRecord: boolean;
+/** O perfil pessoal mais os parâmetros da operação que também mexem na taxa. */
+export interface RateProfile extends Profile {
   /** Percentual de entrada sobre o valor do bem. */
   downPaymentPct: number;
   /** Prazo pretendido, em meses. */
@@ -103,7 +103,7 @@ const RELATIONSHIP_LABEL: Record<Relationship, string> = {
   COMPLETO: "Conta-salário, débito automático e produtos",
 };
 
-export function suggestRate(kind: AssetKind, profile: Profile): RateSuggestion {
+export function suggestRate(kind: AssetKind, profile: RateProfile): RateSuggestion {
   const isProperty = kind === "IMOVEL";
   const base = isProperty ? PROPERTY_BASE : VEHICLE_BASE;
   const floor = isProperty ? PROPERTY_FLOOR : VEHICLE_FLOOR;
@@ -120,15 +120,16 @@ export function suggestRate(kind: AssetKind, profile: Profile): RateSuggestion {
     "701_850": 0.1,
     "851_1000": -0.25,
   };
+  const scoreReason: Record<ScoreBand, string> = {
+    "851_1000": "Score alto reduz o risco percebido e abre espaço para negociar.",
+    "701_850": "O score entra no motor de crédito junto com renda e histórico.",
+    "501_700": "O score entra no motor de crédito junto com renda e histórico.",
+    ATE_500: "Score baixo é o fator que mais encarece — ou inviabiliza — o crédito.",
+  };
   adjustments.push({
     label: SCORE_LABEL[profile.scoreBand],
     deltaPp: scoreDelta[profile.scoreBand] * scale,
-    reason:
-      profile.scoreBand === "851_1000"
-        ? "Score alto reduz o risco percebido e abre espaço para negociar."
-        : profile.scoreBand === "ATE_500"
-          ? "Score baixo é o fator que mais encarece — ou inviabiliza — o crédito."
-          : "O score entra no motor de crédito junto com renda e histórico.",
+    reason: scoreReason[profile.scoreBand],
   });
 
   // --- Relacionamento com o banco ---
@@ -191,7 +192,7 @@ export function suggestRate(kind: AssetKind, profile: Profile): RateSuggestion {
   if (longTerm) {
     adjustments.push({
       label: `Prazo de ${profile.months} meses`,
-      deltaPp: (isProperty ? 0.15 : 0.9) * 1,
+      deltaPp: isProperty ? 0.15 : 0.9,
       reason: "Prazos longos concentram mais risco de inadimplência e saem mais caros.",
     });
   }
@@ -208,15 +209,15 @@ export function suggestRate(kind: AssetKind, profile: Profile): RateSuggestion {
       SEMINOVO: "Seminovo (até 3 anos)",
       USADO: "Usado (acima de 3 anos)",
     };
+    const condReason: Record<VehicleCondition, string> = {
+      ZERO_KM: "Carro novo vale mais como garantia e costuma ter taxa promocional da montadora.",
+      SEMINOVO: "Seminovo fica no meio do caminho entre 0 km e usado.",
+      USADO: "Carro usado desvaloriza rápido e vale menos como garantia — a taxa sobe bastante.",
+    };
     adjustments.push({
       label: condLabel[profile.vehicleCondition],
       deltaPp: condDelta[profile.vehicleCondition],
-      reason:
-        profile.vehicleCondition === "ZERO_KM"
-          ? "Carro novo vale mais como garantia e costuma ter taxa promocional da montadora."
-          : profile.vehicleCondition === "USADO"
-            ? "Carro usado desvaloriza rápido e vale menos como garantia — a taxa sobe bastante."
-            : "Seminovo fica no meio do caminho entre 0 km e usado.",
+      reason: condReason[profile.vehicleCondition],
     });
   }
 
@@ -246,9 +247,10 @@ export function suggestRate(kind: AssetKind, profile: Profile): RateSuggestion {
   }
 
   // --- Comprometimento de renda ---
-  if (profile.monthlyIncome > 0) {
+  const income = householdIncome(profile);
+  if (income > 0) {
     warnings.push(
-      `Os bancos limitam a parcela a cerca de 30% da renda comprovada: ${(profile.monthlyIncome * 0.3).toLocaleString(
+      `Os bancos limitam a parcela a cerca de 30% da renda comprovada: ${(income * 0.3).toLocaleString(
         "pt-BR",
         { style: "currency", currency: "BRL", maximumFractionDigits: 0 },
       )} no seu caso.`,

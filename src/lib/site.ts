@@ -4,8 +4,9 @@
  */
 
 export const SITE = {
-  name: "Simulador de Financiamento",
-  shortName: "Simulador",
+  name: "Simulaciamento",
+  shortName: "Simulaciamento",
+  tagline: "Simulador de financiamento com todos os custos",
   // Trocar por NEXT_PUBLIC_SITE_URL na Vercel quando houver domínio próprio.
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://simulaciamento.vercel.app",
   locale: "pt_BR",
@@ -27,8 +28,7 @@ export const SITE = {
   github: "https://github.com/Emerson1337/simulaciamento",
 } as const;
 
-export const absoluteUrl = (path = "/"): string =>
-  new URL(path, SITE.url).toString();
+export const absoluteUrl = (path = "/"): string => new URL(path, SITE.url).toString();
 
 /** Dados estruturados: ajudam o Google a entender que isto é uma ferramenta. */
 export function webApplicationJsonLd() {

@@ -156,6 +156,12 @@ export default function CustosPage() {
           </p>
 
           <p>
+            Tabelas completas, com o valor em reais por ano e por mês:{" "}
+            <Link href="/impostos/ipva-por-estado">IPVA por estado</Link> ·{" "}
+            <Link href="/impostos/itbi-por-cidade">ITBI e IPTU por capital</Link>.
+          </p>
+
+          <p>
             Coloque esses números para rodar:{" "}
             <Link href="/imovel">simulador de imóvel</Link> ·{" "}
             <Link href="/carro">simulador de carro</Link>.
